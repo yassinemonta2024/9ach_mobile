@@ -1,5 +1,3 @@
-import 'dart:ui';
-
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -8,6 +6,15 @@ import 'data/mock_marketplace_repository.dart';
 import 'models/marketplace_models.dart';
 import 'services/recommendation_service.dart';
 import 'state/app_controller.dart';
+
+// THESIS: a clear campus marketplace that feels like a lively product shelf,
+// not a dense dashboard. OWN-WORLD: warm paper, sharp black type, white
+// product surfaces, and one orange action color. STORY: students scan nearby
+// items and open a product with visual continuity. FIRST VIEWPORT: a compact
+// brand header, campus context, an orange
+// discovery prompt, and image-led product cards. FORM: a restrained mobile
+// commerce layout; motion is reserved for onboarding, tab selection, and
+// product continuity.
 
 class NineachApp extends StatelessWidget {
   const NineachApp({super.key});
@@ -48,7 +55,7 @@ class Brand extends StatelessWidget {
         TextSpan(text: '9ach'),
         TextSpan(
           text: '!',
-          style: TextStyle(color: AppColors.lime),
+          style: TextStyle(color: AppColors.orange),
         ),
       ],
     ),
@@ -90,35 +97,52 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 child: TextButton(onPressed: done, child: const Text('Passer')),
               ),
               const Spacer(),
-              CircleAvatar(
-                radius: 72,
-                backgroundColor: step == 1
-                    ? AppColors.lime
-                    : Theme.of(context).colorScheme.primary,
-                child: Icon(
-                  item.$1,
-                  size: 68,
-                  color: step == 1 ? AppColors.ink : Colors.white,
+              AnimatedSwitcher(
+                duration: const Duration(milliseconds: 280),
+                switchInCurve: Curves.easeOutCubic,
+                transitionBuilder: (child, animation) => ScaleTransition(
+                  scale: Tween<double>(begin: .84, end: 1).animate(animation),
+                  child: FadeTransition(opacity: animation, child: child),
+                ),
+                child: CircleAvatar(
+                  key: ValueKey(step),
+                  radius: 72,
+                  backgroundColor: step == 1
+                      ? AppColors.amber
+                      : Theme.of(context).colorScheme.primary,
+                  child: Icon(
+                    item.$1,
+                    size: 68,
+                    color: step == 1 ? AppColors.ink : Colors.white,
+                  ),
                 ),
               ),
               const SizedBox(height: 28),
-              Text(
-                item.$2,
-                textAlign: TextAlign.center,
-                style: Theme.of(context).textTheme.headlineMedium
-                    ?.copyWith(fontWeight: FontWeight.w900),
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 310),
+                child: Text(
+                  item.$2,
+                  textAlign: TextAlign.center,
+                  style: Theme.of(context).textTheme.headlineMedium
+                      ?.copyWith(fontWeight: FontWeight.w900),
+                ),
               ),
               const SizedBox(height: 12),
-              const Text(
-                'Une marketplace locale pour la vie étudiante.',
-                textAlign: TextAlign.center,
+              ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 260),
+                child: const Text(
+                  'Une marketplace locale pour la vie étudiante.',
+                  textAlign: TextAlign.center,
+                ),
               ),
               const Spacer(),
               Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: List.generate(
                   3,
-                  (i) => Container(
+                  (i) => AnimatedContainer(
+                    duration: const Duration(milliseconds: 220),
+                    curve: Curves.easeOutCubic,
                     width: i == step ? 28 : 8,
                     height: 8,
                     margin: const EdgeInsets.all(4),
@@ -239,7 +263,7 @@ class _MarketplaceShellState extends State<MarketplaceShell> {
     return Scaffold(
       extendBody: true,
       body: IndexedStack(index: tab, children: pages),
-      bottomNavigationBar: GlassNavigationBar(
+      bottomNavigationBar: MarketplaceNavigationBar(
         selectedIndex: tab,
         onSelected: (v) => setState(() => tab = v),
       ),
@@ -247,10 +271,8 @@ class _MarketplaceShellState extends State<MarketplaceShell> {
   }
 }
 
-/// A single translucent navigation layer. It intentionally sits above the
-/// scrolling content so the page remains the visual focus.
-class GlassNavigationBar extends StatelessWidget {
-  const GlassNavigationBar({
+class MarketplaceNavigationBar extends StatelessWidget {
+  const MarketplaceNavigationBar({
     super.key,
     required this.selectedIndex,
     required this.onSelected,
@@ -270,54 +292,40 @@ class GlassNavigationBar extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final isDark = theme.brightness == Brightness.dark;
     final reduceMotion = MediaQuery.disableAnimationsOf(context);
-    final surfaceColor = isDark
-        ? const Color(0xD91B261F)
-        : const Color(0xCFFDFDFC);
-    final borderColor = isDark
-        ? Colors.white.withValues(alpha: 0.20)
-        : Colors.white.withValues(alpha: 0.76);
 
     return SafeArea(
       top: false,
       minimum: const EdgeInsets.fromLTRB(16, 0, 16, 12),
       child: RepaintBoundary(
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(28),
-          child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 16, sigmaY: 16),
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: surfaceColor,
-                border: Border.all(color: borderColor),
-                borderRadius: BorderRadius.circular(28),
-                boxShadow: [
-                  BoxShadow(
-                    color: Colors.black.withValues(alpha: isDark ? 0.30 : 0.15),
-                    blurRadius: 24,
-                    offset: const Offset(0, 10),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: theme.colorScheme.surface,
+            borderRadius: BorderRadius.circular(20),
+            boxShadow: [
+              BoxShadow(
+                color: Colors.black.withValues(alpha: 0.12),
+                blurRadius: 18,
+                offset: const Offset(0, 8),
+              ),
+            ],
+          ),
+          child: SizedBox(
+            height: 68,
+            child: Row(
+              children: List.generate(_items.length, (index) {
+                final item = _items[index];
+                return Expanded(
+                  child: _MarketplaceNavigationItem(
+                    icon: item.$1,
+                    selectedIcon: item.$2,
+                    label: item.$3,
+                    selected: selectedIndex == index,
+                    reduceMotion: reduceMotion,
+                    onTap: () => onSelected(index),
                   ),
-                ],
-              ),
-              child: SizedBox(
-                height: 68,
-                child: Row(
-                  children: List.generate(_items.length, (index) {
-                    final item = _items[index];
-                    return Expanded(
-                      child: _GlassNavigationItem(
-                        icon: item.$1,
-                        selectedIcon: item.$2,
-                        label: item.$3,
-                        selected: selectedIndex == index,
-                        reduceMotion: reduceMotion,
-                        onTap: () => onSelected(index),
-                      ),
-                    );
-                  }),
-                ),
-              ),
+                );
+              }),
             ),
           ),
         ),
@@ -326,8 +334,8 @@ class GlassNavigationBar extends StatelessWidget {
   }
 }
 
-class _GlassNavigationItem extends StatelessWidget {
-  const _GlassNavigationItem({
+class _MarketplaceNavigationItem extends StatelessWidget {
+  const _MarketplaceNavigationItem({
     required this.icon,
     required this.selectedIcon,
     required this.label,
@@ -347,7 +355,7 @@ class _GlassNavigationItem extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final foreground = selected
-        ? AppColors.ink
+        ? Colors.white
         : theme.colorScheme.onSurface.withValues(alpha: 0.68);
     final duration = reduceMotion
         ? Duration.zero
@@ -372,14 +380,12 @@ class _GlassNavigationItem extends StatelessWidget {
                 vertical: 6,
               ),
               decoration: BoxDecoration(
-                color: selected
-                    ? AppColors.lime.withValues(alpha: 0.94)
-                    : Colors.transparent,
+                color: selected ? AppColors.ink : Colors.transparent,
                 borderRadius: BorderRadius.circular(19),
                 boxShadow: selected
                     ? [
                         BoxShadow(
-                          color: AppColors.lime.withValues(alpha: 0.20),
+                          color: Colors.black.withValues(alpha: 0.16),
                           blurRadius: 12,
                           offset: const Offset(0, 4),
                         ),
@@ -437,11 +443,14 @@ class HomeScreen extends StatelessWidget {
           Row(
             children: [
               const Expanded(child: Brand()),
-              IconButton(
+              IconButton.filledTonal(
+                tooltip: 'Notifications',
                 onPressed: () => go(context, const NotificationsScreen()),
                 icon: const Icon(Icons.notifications_none),
               ),
-              IconButton(
+              const SizedBox(width: 8),
+              IconButton.filledTonal(
+                tooltip: 'Favoris',
                 onPressed: () => go(context, const FavoritesScreen()),
                 icon: const Icon(Icons.favorite_border),
               ),
@@ -470,11 +479,12 @@ class HomeScreen extends StatelessWidget {
           const SizedBox(height: 16),
           InkWell(
             onTap: onSearch,
+            borderRadius: BorderRadius.circular(20),
             child: Ink(
-              padding: const EdgeInsets.all(16),
+              padding: const EdgeInsets.all(20),
               decoration: BoxDecoration(
-                color: Theme.of(context).colorScheme.surfaceContainerHighest,
-                borderRadius: BorderRadius.circular(14),
+                color: AppColors.orange,
+                borderRadius: BorderRadius.circular(20),
               ),
               child: const Row(
                 children: [
@@ -509,7 +519,7 @@ class HomeScreen extends StatelessWidget {
             itemCount: recommendations.length,
             gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
               crossAxisCount: 2,
-              childAspectRatio: .59,
+              childAspectRatio: .54,
               mainAxisSpacing: 12,
               crossAxisSpacing: 12,
             ),
@@ -529,11 +539,12 @@ class HomeScreen extends StatelessWidget {
               itemCount: items.length,
               gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
                 crossAxisCount: 2,
-                childAspectRatio: .59,
+                childAspectRatio: .54,
                 mainAxisSpacing: 12,
                 crossAxisSpacing: 12,
               ),
-              itemBuilder: (_, i) => ListingCard(item: items[i]),
+              itemBuilder: (_, i) =>
+                  ListingCard(item: items[i], showHero: false),
             ),
           ],
         ],
@@ -566,8 +577,9 @@ class HomeScreen extends StatelessWidget {
 }
 
 class ListingCard extends StatelessWidget {
-  const ListingCard({super.key, required this.item});
+  const ListingCard({super.key, required this.item, this.showHero = true});
   final Listing item;
+  final bool showHero;
   @override
   Widget build(BuildContext context) {
     final favored = context.watch<AppController>().favorites.contains(item.id);
@@ -585,21 +597,34 @@ class ListingCard extends StatelessWidget {
               children: [
                 ClipRRect(
                   borderRadius: BorderRadius.circular(16),
-                  child: Image.asset(
-                    item.image,
-                    width: double.infinity,
-                    fit: BoxFit.cover,
+                  child: HeroMode(
+                    enabled: showHero,
+                    child: Hero(
+                      tag: 'listing-${item.id}',
+                      child: Image.asset(
+                        item.image,
+                        width: double.infinity,
+                        fit: BoxFit.cover,
+                      ),
+                    ),
                   ),
                 ),
                 Positioned(
                   right: 4,
                   top: 4,
-                  child: IconButton.filledTonal(
+                  child: IconButton.filled(
+                    tooltip: favored
+                        ? 'Retirer des favoris'
+                        : 'Ajouter aux favoris',
+                    style: IconButton.styleFrom(
+                      backgroundColor: Colors.white,
+                      foregroundColor: AppColors.ink,
+                    ),
                     onPressed: () =>
                         context.read<AppController>().toggleFavorite(item.id),
                     icon: Icon(
                       favored ? Icons.favorite : Icons.favorite_border,
-                      color: favored ? Colors.red : null,
+                      color: favored ? AppColors.orange : null,
                     ),
                   ),
                 ),
@@ -609,7 +634,7 @@ class ListingCard extends StatelessWidget {
                     bottom: 8,
                     child: _ListingPill(
                       label: 'Prix baissé',
-                      color: AppColors.lime,
+                      color: AppColors.amber,
                     ),
                   ),
                 if (!item.isAvailable)
@@ -818,11 +843,12 @@ class _SearchScreenState extends State<SearchScreen> {
                     gridDelegate:
                         const SliverGridDelegateWithFixedCrossAxisCount(
                           crossAxisCount: 2,
-                          childAspectRatio: .59,
+                          childAspectRatio: .54,
                           mainAxisSpacing: 12,
                           crossAxisSpacing: 12,
                         ),
-                    itemBuilder: (_, i) => ListingCard(item: items[i]),
+                    itemBuilder: (_, i) =>
+                        ListingCard(item: items[i], showHero: false),
                   ),
           ),
         ],
@@ -897,7 +923,10 @@ class DetailScreen extends StatelessWidget {
             borderRadius: BorderRadius.circular(24),
             child: AspectRatio(
               aspectRatio: 1.05,
-              child: Image.asset(listing.image, fit: BoxFit.cover),
+              child: Hero(
+                tag: 'listing-${listing.id}',
+                child: Image.asset(listing.image, fit: BoxFit.cover),
+              ),
             ),
           ),
           const SizedBox(height: 14),
@@ -905,7 +934,9 @@ class DetailScreen extends StatelessWidget {
             children: [
               _ListingPill(
                 label: listing.isAvailable ? 'Disponible' : 'Réservé',
-                color: listing.isAvailable ? AppColors.lime : Colors.black87,
+                color: listing.isAvailable
+                    ? AppColors.orangeSoft
+                    : Colors.black87,
               ),
               const SizedBox(width: 8),
               Text(
@@ -1417,11 +1448,11 @@ class FavoritesScreen extends StatelessWidget {
         itemCount: items.length,
         gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
           crossAxisCount: 2,
-          childAspectRatio: .59,
+          childAspectRatio: .54,
           mainAxisSpacing: 12,
           crossAxisSpacing: 12,
         ),
-        itemBuilder: (_, i) => ListingCard(item: items[i]),
+        itemBuilder: (_, i) => ListingCard(item: items[i], showHero: false),
       ),
     );
   }
@@ -1954,7 +1985,7 @@ class NotificationsScreen extends StatelessWidget {
                   leading: CircleAvatar(
                     backgroundColor: notification.read
                         ? Theme.of(context).colorScheme.surfaceContainerHighest
-                        : AppColors.lime,
+                        : AppColors.orangeSoft,
                     child: Icon(
                       notification.listingId == null
                           ? Icons.notifications_outlined
@@ -2068,7 +2099,7 @@ class Avatar extends StatelessWidget {
   final UserProfile user;
   @override
   Widget build(BuildContext context) => CircleAvatar(
-    backgroundColor: AppColors.lime,
+    backgroundColor: AppColors.orangeSoft,
     child: Text(
       user.initials,
       style: const TextStyle(color: AppColors.ink, fontWeight: FontWeight.w900),
