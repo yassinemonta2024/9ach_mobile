@@ -4,17 +4,6 @@ enum ListingStatus { active, reserved, sold, draft }
 
 enum OfferStatus { sent, countered, accepted, rejected, withdrawn }
 
-enum TransactionStatus {
-  available,
-  offerSent,
-  counterOfferReceived,
-  offerAccepted,
-  reserved,
-  pickupPlanned,
-  sold,
-  cancelled,
-}
-
 class UserProfile {
   const UserProfile({
     required this.id,

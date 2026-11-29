@@ -1913,11 +1913,6 @@ class SettingsScreen extends StatelessWidget {
             title: const Text('Mode sombre'),
           ),
           SwitchListTile(
-            value: app.locale.languageCode == 'en',
-            onChanged: app.toggleLocale,
-            title: const Text('English'),
-          ),
-          SwitchListTile(
             value: true,
             onChanged: (_) {},
             title: const Text('Notifications'),

@@ -6,7 +6,6 @@ import '../services/recommendation_service.dart';
 
 class AppController extends ChangeNotifier {
   ThemeMode themeMode = ThemeMode.light;
-  Locale locale = const Locale('fr');
   bool onboardingDone = false;
   String campus = 'El Manar';
   final Set<String> favorites = {'calc'};
@@ -27,7 +26,6 @@ class AppController extends ChangeNotifier {
     ),
   ];
   final Set<String> viewedListingIds = {};
-  final Set<String> hiddenRecommendationIds = {};
   final Set<String> comparisonIds = {};
   final Set<String> savedSearches = {};
 
@@ -39,7 +37,7 @@ class AppController extends ChangeNotifier {
   }
 
   List<Listing> recommendedListings() => MarketplaceDiscovery.recommendations(
-    listings.where((listing) => !hiddenRecommendationIds.contains(listing.id)),
+    listings,
     currentUserId: MockMarketplaceRepository.me.id,
     favoriteIds: favorites,
     viewedIds: viewedListingIds,
@@ -55,11 +53,6 @@ class AppController extends ChangeNotifier {
     notifyListeners();
   }
 
-  void toggleLocale(bool english) {
-    locale = Locale(english ? 'en' : 'fr');
-    notifyListeners();
-  }
-
   void setCampus(String value) {
     campus = value;
     notifyListeners();
@@ -72,11 +65,6 @@ class AppController extends ChangeNotifier {
 
   void recordListingView(String id) {
     viewedListingIds.add(id);
-    notifyListeners();
-  }
-
-  void hideRecommendation(String id) {
-    hiddenRecommendationIds.add(id);
     notifyListeners();
   }
 
