@@ -11,10 +11,12 @@ class AppController extends ChangeNotifier {
   final Set<String> favorites = {'calc'};
   final List<Listing> listings = [...MockMarketplaceRepository.listings];
   final List<String> recentSearches = ['calculatrice', 'chaise bureau'];
-  final List<String> messages = [
-    'Bonjour Hana ! La calculatrice est-elle toujours disponible ?',
-    'Oui, je peux te la réserver jusqu’à demain.',
+  final List<Conversation> conversations = [
+    ...MockMarketplaceRepository.conversations(),
   ];
+  final List<ChatMessage> _messages = MockMarketplaceRepository.messages(
+    DateTime.now(),
+  );
   final List<Offer> offers = [];
   final List<MarketplaceReview> reviews = [];
   final List<AppNotification> notifications = [
@@ -102,11 +104,77 @@ class AppController extends ChangeNotifier {
     return true;
   }
 
-  void sendMessage(String message) {
-    if (message.trim().isNotEmpty) {
-      messages.add(message.trim());
-      notifyListeners();
+  String get currentUserId => MockMarketplaceRepository.me.id;
+
+  /// Messages of one conversation, oldest first.
+  List<ChatMessage> messagesIn(String conversationId) =>
+      _messages.where((m) => m.conversationId == conversationId).toList()
+        ..sort((a, b) => a.sentAt.compareTo(b.sentAt));
+
+  ChatMessage? lastMessageIn(String conversationId) {
+    final thread = messagesIn(conversationId);
+    return thread.isEmpty ? null : thread.last;
+  }
+
+  int unreadIn(String conversationId) => _messages
+      .where(
+        (m) =>
+            m.conversationId == conversationId &&
+            m.senderId != currentUserId &&
+            !m.read,
+      )
+      .length;
+
+  /// Conversations sorted by most recent activity.
+  List<Conversation> get sortedConversations {
+    DateTime latest(Conversation c) =>
+        lastMessageIn(c.id)?.sentAt ?? DateTime.fromMillisecondsSinceEpoch(0);
+    return [...conversations]..sort((a, b) => latest(b).compareTo(latest(a)));
+  }
+
+  /// Returns the conversation about [listing], creating it if needed.
+  Conversation conversationFor(Listing listing) {
+    for (final c in conversations) {
+      if (c.id == listing.id) return c;
     }
+    final created = Conversation(
+      id: listing.id,
+      person: listing.seller,
+      listing: listing,
+    );
+    conversations.add(created);
+    return created;
+  }
+
+  void markConversationRead(String conversationId) {
+    var changed = false;
+    for (var i = 0; i < _messages.length; i++) {
+      final m = _messages[i];
+      if (m.conversationId == conversationId &&
+          m.senderId != currentUserId &&
+          !m.read) {
+        _messages[i] = m.copyWith(read: true);
+        changed = true;
+      }
+    }
+    if (changed) notifyListeners();
+  }
+
+  bool sendMessage(String conversationId, String text) {
+    final body = text.trim();
+    if (body.isEmpty) return false;
+    _messages.add(
+      ChatMessage(
+        id: DateTime.now().microsecondsSinceEpoch.toString(),
+        conversationId: conversationId,
+        senderId: currentUserId,
+        text: body,
+        sentAt: DateTime.now(),
+        read: true,
+      ),
+    );
+    notifyListeners();
+    return true;
   }
 
   void markSold(String id) {

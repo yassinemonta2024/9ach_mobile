@@ -100,21 +100,70 @@ class MockMarketplaceRepository {
       specifications: {'Niveau': 'L1–L2', 'Format': 'Papier'},
     ),
   ];
+
+  /// Conversation ids are the listing id: one thread per listing.
   static List<Conversation> conversations() => [
-    Conversation(
-      id: 'c1',
-      person: hana,
-      listing: listings[0],
-      lastMessage: 'Oui, je peux te la réserver jusqu’à demain.',
-      time: '12:42',
-      unread: 2,
-    ),
-    Conversation(
-      id: 'c2',
-      person: adem,
-      listing: listings[1],
-      lastMessage: 'On se retrouve devant la bibliothèque ?',
-      time: 'Hier',
-    ),
+    Conversation(id: listings[0].id, person: hana, listing: listings[0]),
+    Conversation(id: listings[1].id, person: adem, listing: listings[1]),
   ];
+
+  static List<ChatMessage> messages(DateTime now) {
+    final today = DateTime(now.year, now.month, now.day);
+    ChatMessage msg(
+      String id,
+      String conversation,
+      String sender,
+      String text,
+      DateTime at, {
+      bool read = true,
+    }) => ChatMessage(
+      id: id,
+      conversationId: conversation,
+      senderId: sender,
+      text: text,
+      sentAt: at,
+      read: read,
+    );
+    final calc = listings[0].id, laptop = listings[1].id;
+    final yesterday = today.subtract(const Duration(days: 1));
+    return [
+      msg(
+        'm1',
+        calc,
+        me.id,
+        'Bonjour Hana ! La calculatrice est-elle toujours disponible ?',
+        now.subtract(const Duration(minutes: 48)),
+      ),
+      msg(
+        'm2',
+        calc,
+        hana.id,
+        'Oui, je peux te la réserver jusqu’à demain.',
+        now.subtract(const Duration(minutes: 9)),
+        read: false,
+      ),
+      msg(
+        'm3',
+        calc,
+        hana.id,
+        'Les piles sont neuves 🙂',
+        now.subtract(const Duration(minutes: 8)),
+        read: false,
+      ),
+      msg(
+        'm4',
+        laptop,
+        me.id,
+        'Le chargeur est inclus ?',
+        yesterday.add(const Duration(hours: 17, minutes: 5)),
+      ),
+      msg(
+        'm5',
+        laptop,
+        adem.id,
+        'Oui, avec le sac. On se retrouve devant la bibliothèque ?',
+        yesterday.add(const Duration(hours: 17, minutes: 20)),
+      ),
+    ];
+  }
 }
