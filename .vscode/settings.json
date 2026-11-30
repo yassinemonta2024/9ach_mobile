@@ -1,0 +1,25 @@
+{
+  "dart.flutterSdkPath": "C:\\Users\\IDEPADPRO\\development\\flutter",
+  "files.autoSave": "afterDelay",
+  "files.autoSaveDelay": 1000,
+  "editor.formatOnSave": true,
+  "editor.formatOnPaste": true,
+  "dart.flutterHotReloadOnSave": "all",
+  "dart.embedDevTools": true,
+  "dart.devToolsLocation": "beside",
+  "[dart]": {
+    "editor.defaultFormatter": "Dart-Code.dart-code",
+    "editor.formatOnSave": true,
+    "editor.rulers": [100]
+  },
+  "search.exclude": {
+    "**/.dart_tool": true,
+    "**/.widget_preview": true,
+    "**/build": true
+  },
+  "files.watcherExclude": {
+    "**/.dart_tool/**": true,
+    "**/.widget_preview/**": true,
+    "**/build/**": true
+  }
+}

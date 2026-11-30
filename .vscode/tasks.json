@@ -1,0 +1,79 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Start Android Emulator",
+      "type": "shell",
+      "command": "powershell",
+      "args": [
+        "-NoProfile",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-Command",
+        "$sdk = if ($env:ANDROID_HOME) { $env:ANDROID_HOME } elseif ($env:ANDROID_SDK_ROOT) { $env:ANDROID_SDK_ROOT } else { Join-Path $env:LOCALAPPDATA 'Android\\Sdk' }; $emulator = Join-Path $sdk 'emulator\\emulator.exe'; $adb = Join-Path $sdk 'platform-tools\\adb.exe'; if (-not (Test-Path $emulator)) { throw 'Android Emulator was not found. Set ANDROID_HOME to the Android SDK directory.' }; $running = & $adb devices | Select-String '^emulator-[0-9]+\\s+device$'; if ($running) { Write-Host 'An Android emulator is already running.'; exit 0 }; Start-Process -FilePath $emulator -ArgumentList @('-avd', 'Medium_Phone_API_37.0', '-no-boot-anim', '-gpu', 'auto', '-netdelay', 'none', '-netspeed', 'full'); & $adb wait-for-device; $deadline = (Get-Date).AddMinutes(3); do { $boot = (& $adb shell getprop sys.boot_completed 2>$null).Trim(); if ($boot -eq '1') { Write-Host 'Android emulator is ready.'; exit 0 }; Start-Sleep -Seconds 2 } while ((Get-Date) -lt $deadline); throw 'Android emulator did not finish booting within three minutes.'"
+      ],
+      "problemMatcher": [],
+      "presentation": {
+        "reveal": "always",
+        "panel": "shared"
+      }
+    },
+    {
+      "label": "Stop Android Emulator",
+      "type": "shell",
+      "command": "powershell",
+      "args": [
+        "-NoProfile",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-Command",
+        "$sdk = if ($env:ANDROID_HOME) { $env:ANDROID_HOME } elseif ($env:ANDROID_SDK_ROOT) { $env:ANDROID_SDK_ROOT } else { Join-Path $env:LOCALAPPDATA 'Android\\Sdk' }; $adb = Join-Path $sdk 'platform-tools\\adb.exe'; & $adb devices | Select-String '^emulator-.*\\s+device$' | ForEach-Object { $serial = ($_ -split '\\s+')[0]; & $adb -s $serial emu kill }"
+      ],
+      "problemMatcher": []
+    },
+    {
+      "label": "Flutter: Pub Get",
+      "type": "shell",
+      "command": "flutter pub get",
+      "problemMatcher": "$dart"
+    },
+    {
+      "label": "Flutter: Analyze",
+      "type": "shell",
+      "command": "flutter analyze",
+      "problemMatcher": "$dart",
+      "dependsOn": "Flutter: Pub Get"
+    },
+    {
+      "label": "Flutter: Test",
+      "type": "shell",
+      "command": "flutter test",
+      "problemMatcher": "$dart",
+      "dependsOn": "Flutter: Pub Get"
+    },
+    {
+      "label": "Flutter: Build Debug APK",
+      "type": "shell",
+      "command": "flutter build apk --debug",
+      "problemMatcher": "$dart",
+      "dependsOn": "Flutter: Pub Get"
+    },
+    {
+      "label": "Flutter: Start Widget Previewer",
+      "type": "shell",
+      "command": "flutter widget-preview start",
+      "problemMatcher": "$dart",
+      "isBackground": true
+    },
+    {
+      "label": "Flutter: Validate Workspace",
+      "dependsOrder": "sequence",
+      "dependsOn": [
+        "Flutter: Analyze",
+        "Flutter: Test",
+        "Flutter: Build Debug APK"
+      ],
+      "problemMatcher": []
+    }
+  ]
+}
