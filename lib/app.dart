@@ -7,14 +7,11 @@ import 'models/marketplace_models.dart';
 import 'services/recommendation_service.dart';
 import 'state/app_controller.dart';
 
-// THESIS: a clear campus marketplace that feels like a lively product shelf,
-// not a dense dashboard. OWN-WORLD: warm paper, sharp black type, white
-// product surfaces, and one orange action color. STORY: students scan nearby
-// items and open a product with visual continuity. FIRST VIEWPORT: a compact
-// brand header, campus context, an orange
-// discovery prompt, and image-led product cards. FORM: a restrained mobile
-// commerce layout; motion is reserved for onboarding, tab selection, and
-// product continuity.
+// THESIS: a clear campus marketplace that feels lively, visual, and immediate.
+// OWN-WORLD: sky blue, crisp white panels, black type, and a neon action color.
+// STORY: students discover nearby items, filter the shelf, then open a product
+// with visual continuity. FORM: one bold message per screen; motion introduces
+// the campaign, responds to filters, and carries a product into its detail.
 
 class NineachApp extends StatelessWidget {
   const NineachApp({super.key});
@@ -26,7 +23,9 @@ class NineachApp extends StatelessWidget {
       theme: AppTheme.light(),
       darkTheme: AppTheme.dark(),
       themeMode: app.themeMode,
-      home: app.onboardingDone ? const LoginScreen() : const OnboardingScreen(),
+      home: app.onboardingDone
+          ? const ReferenceLoginScreen()
+          : const ReferenceOnboardingScreen(),
     ),
   );
 }
@@ -55,7 +54,7 @@ class Brand extends StatelessWidget {
         TextSpan(text: '9ach'),
         TextSpan(
           text: '!',
-          style: TextStyle(color: AppColors.orange),
+          style: TextStyle(color: AppColors.blue),
         ),
       ],
     ),
@@ -254,7 +253,7 @@ class _MarketplaceShellState extends State<MarketplaceShell> {
   @override
   Widget build(BuildContext context) {
     final pages = [
-      HomeScreen(onSearch: () => setState(() => tab = 1)),
+      ReferenceHomeScreen(onSearch: () => setState(() => tab = 1)),
       const SearchScreen(),
       const CreateListingScreen(),
       const MessagesScreen(),
@@ -483,7 +482,7 @@ class HomeScreen extends StatelessWidget {
             child: Ink(
               padding: const EdgeInsets.all(20),
               decoration: BoxDecoration(
-                color: AppColors.orange,
+                color: AppColors.blue,
                 borderRadius: BorderRadius.circular(20),
               ),
               child: const Row(
@@ -624,7 +623,7 @@ class ListingCard extends StatelessWidget {
                         context.read<AppController>().toggleFavorite(item.id),
                     icon: Icon(
                       favored ? Icons.favorite : Icons.favorite_border,
-                      color: favored ? AppColors.orange : null,
+                      color: favored ? AppColors.blue : null,
                     ),
                   ),
                 ),
@@ -708,13 +707,13 @@ class _ListingPill extends StatelessWidget {
   );
 }
 
-class SearchScreen extends StatefulWidget {
-  const SearchScreen({super.key});
+class LegacySearchScreen extends StatefulWidget {
+  const LegacySearchScreen({super.key});
   @override
-  State<SearchScreen> createState() => _SearchScreenState();
+  State<LegacySearchScreen> createState() => _LegacySearchScreenState();
 }
 
-class _SearchScreenState extends State<SearchScreen> {
+class _LegacySearchScreenState extends State<LegacySearchScreen> {
   String term = '';
   String? category;
   bool underFifty = false;
@@ -857,6 +856,422 @@ class _SearchScreenState extends State<SearchScreen> {
   }
 }
 
+class SearchScreen extends StatefulWidget {
+  const SearchScreen({super.key});
+
+  @override
+  State<SearchScreen> createState() => _SearchScreenState();
+}
+
+class _SearchScreenState extends State<SearchScreen> {
+  final controller = TextEditingController();
+  String term = '';
+  String? category;
+  bool underFifty = false;
+  bool hasSearched = false;
+  bool showingSaved = false;
+
+  static const categoryStyles = <String, (IconData, Color)>{
+    'Livres': (Icons.menu_book_rounded, Color(0xFFFBE2C6)),
+    'Tech': (Icons.devices_other_rounded, Color(0xFFCFEAFF)),
+    'Logement': (Icons.chair_alt_rounded, Color(0xFFDDF4DE)),
+    'Mode': (Icons.checkroom_rounded, Color(0xFFF4D7E7)),
+    'Fournitures': (Icons.edit_note_rounded, Color(0xFFFFEAB3)),
+  };
+
+  @override
+  void dispose() {
+    controller.dispose();
+    super.dispose();
+  }
+
+  void updateTerm(String value) {
+    setState(() {
+      term = value;
+      hasSearched = hasSearched || value.trim().isNotEmpty;
+    });
+  }
+
+  void useSearch(String value) {
+    controller.text = value;
+    controller.selection = TextSelection.collapsed(offset: value.length);
+    setState(() {
+      term = value;
+      hasSearched = true;
+    });
+  }
+
+  void clearSearch() {
+    controller.clear();
+    setState(() {
+      term = '';
+      category = null;
+      underFifty = false;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final app = context.watch<AppController>();
+    final hasFilters = category != null || underFifty;
+    final showResults = hasSearched || term.trim().isNotEmpty || hasFilters;
+    final items = MarketplaceDiscovery.search(
+      app.listings,
+      query: term,
+      category: category,
+      maxPrice: underFifty ? 50 : null,
+    );
+    return Scaffold(
+      body: SafeArea(
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 18, 20, 14),
+              child: Row(
+                children: [
+                  const Expanded(
+                    child: Text(
+                      'RECHERCHE',
+                      style: TextStyle(
+                        fontSize: 25,
+                        fontWeight: FontWeight.w900,
+                        letterSpacing: -.8,
+                      ),
+                    ),
+                  ),
+                  IconButton.filledTonal(
+                    tooltip: 'Enregistrer cette recherche',
+                    onPressed: term.trim().isEmpty
+                        ? null
+                        : () {
+                            app.toggleSavedSearch(term.trim());
+                            setState(() => showingSaved = true);
+                          },
+                    icon: Icon(
+                      app.savedSearches.contains(term.trim())
+                          ? Icons.bookmark_rounded
+                          : Icons.bookmark_border_rounded,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              child: TextField(
+                controller: controller,
+                onChanged: updateTerm,
+                onSubmitted: (value) {
+                  if (value.trim().isNotEmpty) app.saveSearch(value.trim());
+                },
+                decoration: InputDecoration(
+                  hintText: 'Rechercher un article, vendeur ou marque',
+                  prefixIcon: const Icon(Icons.search_rounded),
+                  suffixIcon: IconButton(
+                    tooltip: 'Effacer la recherche',
+                    onPressed: term.isEmpty ? null : clearSearch,
+                    icon: const Icon(Icons.close_rounded),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 14),
+            SizedBox(
+              height: 40,
+              child: ListView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                children: [
+                  FilterChip(
+                    label: const Text('≤ 50 TND'),
+                    selected: underFifty,
+                    onSelected: (value) => setState(() {
+                      underFifty = value;
+                      hasSearched = true;
+                    }),
+                  ),
+                  const SizedBox(width: 8),
+                  ...MockMarketplaceRepository.categories.map(
+                    (value) => Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: FilterChip(
+                        label: Text(value),
+                        selected: category == value,
+                        onSelected: (selected) => setState(() {
+                          category = selected ? value : null;
+                          hasSearched = true;
+                        }),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 16),
+            Expanded(
+              child: AnimatedSwitcher(
+                duration: MediaQuery.disableAnimationsOf(context)
+                    ? Duration.zero
+                    : const Duration(milliseconds: 220),
+                child: showResults
+                    ? _SearchResults(items: items, query: term)
+                    : _SearchDiscovery(
+                        styles: categoryStyles,
+                        recent: app.recentSearches,
+                        saved: app.savedSearches.toList(),
+                        showingSaved: showingSaved,
+                        onTabChanged: (value) =>
+                            setState(() => showingSaved = value),
+                        onSearchSelected: useSearch,
+                        onCategorySelected: (value) => setState(() {
+                          category = value;
+                          hasSearched = true;
+                        }),
+                      ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _SearchDiscovery extends StatelessWidget {
+  const _SearchDiscovery({
+    required this.styles,
+    required this.recent,
+    required this.saved,
+    required this.showingSaved,
+    required this.onTabChanged,
+    required this.onSearchSelected,
+    required this.onCategorySelected,
+  });
+
+  final Map<String, (IconData, Color)> styles;
+  final List<String> recent;
+  final List<String> saved;
+  final bool showingSaved;
+  final ValueChanged<bool> onTabChanged;
+  final ValueChanged<String> onSearchSelected;
+  final ValueChanged<String> onCategorySelected;
+
+  @override
+  Widget build(BuildContext context) {
+    final searches = showingSaved ? saved : recent;
+    return ListView(
+      key: const ValueKey('search-discovery'),
+      padding: const EdgeInsets.fromLTRB(20, 0, 20, 112),
+      children: [
+        const Text(
+          'PARCOURIR PAR CATEGORIE',
+          style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900),
+        ),
+        const SizedBox(height: 12),
+        Wrap(
+          spacing: 12,
+          runSpacing: 12,
+          children: styles.entries
+              .map(
+                (entry) => _SearchCategoryTile(
+                  label: entry.key,
+                  icon: entry.value.$1,
+                  color: entry.value.$2,
+                  onTap: () => onCategorySelected(entry.key),
+                ),
+              )
+              .toList(),
+        ),
+        const SizedBox(height: 30),
+        Row(
+          children: [
+            _SearchHistoryTab(
+              label: 'Recent',
+              selected: !showingSaved,
+              onTap: () => onTabChanged(false),
+            ),
+            const SizedBox(width: 26),
+            _SearchHistoryTab(
+              label: 'Enregistre',
+              selected: showingSaved,
+              onTap: () => onTabChanged(true),
+            ),
+          ],
+        ),
+        const SizedBox(height: 14),
+        if (searches.isEmpty)
+          Container(
+            padding: const EdgeInsets.all(22),
+            decoration: BoxDecoration(
+              color: AppColors.sky,
+              borderRadius: BorderRadius.circular(22),
+            ),
+            child: Text(
+              showingSaved
+                  ? 'Enregistre une recherche pour la retrouver ici.'
+                  : 'Tes recherches recentes apparaitront ici.',
+              style: const TextStyle(color: AppColors.ink),
+            ),
+          )
+        else
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: searches
+                .take(6)
+                .map(
+                  (search) => ActionChip(
+                    avatar: Icon(
+                      showingSaved
+                          ? Icons.bookmark_rounded
+                          : Icons.history_rounded,
+                      size: 17,
+                    ),
+                    label: Text(search),
+                    onPressed: () => onSearchSelected(search),
+                  ),
+                )
+                .toList(),
+          ),
+      ],
+    );
+  }
+}
+
+class _SearchCategoryTile extends StatelessWidget {
+  const _SearchCategoryTile({
+    required this.label,
+    required this.icon,
+    required this.color,
+    required this.onTap,
+  });
+
+  final String label;
+  final IconData icon;
+  final Color color;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    width: (MediaQuery.sizeOf(context).width - 52) / 2,
+    child: InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(20),
+      child: Ink(
+        height: 92,
+        padding: const EdgeInsets.all(16),
+        decoration: BoxDecoration(
+          color: color,
+          borderRadius: BorderRadius.circular(20),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(icon, color: AppColors.ink),
+            const Spacer(),
+            Text(label, style: const TextStyle(fontWeight: FontWeight.w900)),
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
+class _SearchHistoryTab extends StatelessWidget {
+  const _SearchHistoryTab({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) => InkWell(
+    onTap: onTap,
+    borderRadius: BorderRadius.circular(8),
+    child: Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            label,
+            style: TextStyle(
+              color: selected ? AppColors.ink : AppColors.muted,
+              fontWeight: FontWeight.w900,
+            ),
+          ),
+          const SizedBox(height: 6),
+          AnimatedContainer(
+            duration: const Duration(milliseconds: 180),
+            width: selected ? 54 : 0,
+            height: 3,
+            decoration: BoxDecoration(
+              color: AppColors.blue,
+              borderRadius: BorderRadius.circular(2),
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+class _SearchResults extends StatelessWidget {
+  const _SearchResults({required this.items, required this.query});
+  final List<Listing> items;
+  final String query;
+
+  @override
+  Widget build(BuildContext context) {
+    if (items.isEmpty) {
+      return const Center(
+        key: ValueKey('empty-search-results'),
+        child: Padding(
+          padding: EdgeInsets.all(32),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              CircleAvatar(
+                radius: 34,
+                backgroundColor: AppColors.sky,
+                child: Icon(Icons.search_off_rounded, size: 34),
+              ),
+              SizedBox(height: 14),
+              Text(
+                'Aucune annonce ne correspond.',
+                textAlign: TextAlign.center,
+                style: TextStyle(fontWeight: FontWeight.w900),
+              ),
+              SizedBox(height: 6),
+              Text(
+                'Essaie une autre categorie ou un budget plus large.',
+                textAlign: TextAlign.center,
+                style: TextStyle(color: AppColors.muted),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+    return GridView.builder(
+      key: ValueKey('search-results-$query'),
+      padding: const EdgeInsets.fromLTRB(20, 0, 20, 112),
+      itemCount: items.length,
+      gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+        crossAxisCount: 2,
+        childAspectRatio: .60,
+        mainAxisSpacing: 14,
+        crossAxisSpacing: 12,
+      ),
+      itemBuilder: (_, index) => ReferenceListingCard(item: items[index]),
+    );
+  }
+}
+
 class DetailScreen extends StatelessWidget {
   const DetailScreen({super.key, required this.item});
   final Listing item;
@@ -934,9 +1349,7 @@ class DetailScreen extends StatelessWidget {
             children: [
               _ListingPill(
                 label: listing.isAvailable ? 'Disponible' : 'Réservé',
-                color: listing.isAvailable
-                    ? AppColors.orangeSoft
-                    : Colors.black87,
+                color: listing.isAvailable ? AppColors.sky : Colors.black87,
               ),
               const SizedBox(width: 8),
               Text(
@@ -1261,13 +1674,14 @@ class _OfferSheetState extends State<OfferSheet> {
   );
 }
 
-class CreateListingScreen extends StatefulWidget {
-  const CreateListingScreen({super.key});
+class LegacyCreateListingScreen extends StatefulWidget {
+  const LegacyCreateListingScreen({super.key});
   @override
-  State<CreateListingScreen> createState() => _CreateListingScreenState();
+  State<LegacyCreateListingScreen> createState() =>
+      _LegacyCreateListingScreenState();
 }
 
-class _CreateListingScreenState extends State<CreateListingScreen> {
+class _LegacyCreateListingScreenState extends State<LegacyCreateListingScreen> {
   final title = TextEditingController();
   final description = TextEditingController();
   final amount = TextEditingController();
@@ -1431,6 +1845,893 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
     ScaffoldMessenger.of(context)
         .showSnackBar(SnackBar(content: Text(message)));
   }
+}
+
+class LegacyStepCreateListingScreen extends StatefulWidget {
+  const LegacyStepCreateListingScreen({super.key});
+
+  @override
+  State<LegacyStepCreateListingScreen> createState() =>
+      _LegacyStepCreateListingScreenState();
+}
+
+class _LegacyStepCreateListingScreenState
+    extends State<LegacyStepCreateListingScreen> {
+  final title = TextEditingController();
+  final description = TextEditingController();
+  final amount = TextEditingController();
+  int step = 0;
+  String category = 'Fournitures';
+  ListingCondition condition = ListingCondition.good;
+
+  @override
+  void dispose() {
+    title.dispose();
+    description.dispose();
+    amount.dispose();
+    super.dispose();
+  }
+
+  bool get _detailsValid => title.text.trim().isNotEmpty;
+  bool get _priceValid =>
+      (double.tryParse(amount.text.replaceAll(',', '.')) ?? 0) > 0;
+
+  void continueFlow() {
+    if (step == 0 && !_detailsValid) {
+      _showValidation('Ajoute un titre a ton annonce.');
+      return;
+    }
+    if (step == 1 && !_priceValid) {
+      _showValidation('Indique un prix superieur a zero.');
+      return;
+    }
+    if (step < 2) {
+      setState(() => step++);
+      return;
+    }
+    context.read<AppController>().publishListing(
+      title: title.text.trim(),
+      price: double.parse(amount.text.replaceAll(',', '.')),
+      category: category,
+      condition: condition,
+      description: description.text.trim().isEmpty
+          ? 'Annonce ajoutee depuis la demo locale.'
+          : description.text.trim(),
+    );
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Annonce publiee sur ton campus.')),
+    );
+    setState(() {
+      step = 0;
+      title.clear();
+      description.clear();
+      amount.clear();
+      category = 'Fournitures';
+      condition = ListingCondition.good;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    body: SafeArea(
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(20, 18, 20, 112),
+        children: [
+          const Text(
+            'VENDRE',
+            style: TextStyle(
+              fontSize: 26,
+              fontWeight: FontWeight.w900,
+              letterSpacing: -.8,
+            ),
+          ),
+          const SizedBox(height: 28),
+          _SellStage(
+            number: 1,
+            title: 'Informations',
+            subtitle: 'Titre et description',
+            active: step == 0,
+            completed: step > 0,
+            showLine: true,
+            child: _SellDetailsForm(
+              title: title,
+              description: description,
+              onChanged: () => setState(() {}),
+              onContinue: continueFlow,
+            ),
+          ),
+          _SellStage(
+            number: 2,
+            title: 'Prix et categorie',
+            subtitle: 'Visible avant publication',
+            active: step == 1,
+            completed: step > 1,
+            showLine: true,
+            child: _SellPriceForm(
+              amount: amount,
+              category: category,
+              condition: condition,
+              onCategoryChanged: (value) => setState(() => category = value),
+              onConditionChanged: (value) => setState(() => condition = value),
+              onAmountChanged: () => setState(() {}),
+              onContinue: continueFlow,
+              onBack: () => setState(() => step = 0),
+            ),
+          ),
+          _SellStage(
+            number: 3,
+            title: 'Verifier et publier',
+            subtitle: 'Retrait public a El Manar',
+            active: step == 2,
+            completed: false,
+            showLine: false,
+            child: _SellReview(
+              title: title.text.trim(),
+              description: description.text.trim(),
+              amount: amount.text.trim(),
+              category: category,
+              condition: condition,
+              onPublish: continueFlow,
+              onBack: () => setState(() => step = 1),
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+
+  void _showValidation(String message) {
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+  }
+}
+
+class _SellStage extends StatelessWidget {
+  const _SellStage({
+    required this.number,
+    required this.title,
+    required this.subtitle,
+    required this.active,
+    required this.completed,
+    required this.showLine,
+    required this.child,
+  });
+
+  final int number;
+  final String title;
+  final String subtitle;
+  final bool active;
+  final bool completed;
+  final bool showLine;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => IntrinsicHeight(
+    child: Row(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SizedBox(
+          width: 30,
+          child: Column(
+            children: [
+              AnimatedContainer(
+                duration: const Duration(milliseconds: 220),
+                width: 28,
+                height: 28,
+                decoration: BoxDecoration(
+                  color: active || completed ? AppColors.blue : AppColors.muted,
+                  shape: BoxShape.circle,
+                ),
+                child: Center(
+                  child: completed
+                      ? const Icon(Icons.check_rounded, size: 17, color: Colors.white)
+                      : Text(
+                          '$number',
+                          style: const TextStyle(
+                            color: Colors.white,
+                            fontWeight: FontWeight.w900,
+                          ),
+                        ),
+                ),
+              ),
+              if (showLine)
+                Expanded(
+                  child: Container(
+                    width: 2,
+                    margin: const EdgeInsets.symmetric(vertical: 8),
+                    color: completed || active
+                        ? AppColors.blue.withValues(alpha: .7)
+                        : AppColors.muted.withValues(alpha: .28),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: Padding(
+            padding: const EdgeInsets.only(bottom: 26),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  title,
+                  style: TextStyle(
+                    fontSize: 19,
+                    fontWeight: FontWeight.w900,
+                    color: active || completed ? AppColors.ink : AppColors.muted,
+                  ),
+                ),
+                const SizedBox(height: 3),
+                Text(subtitle, style: const TextStyle(color: AppColors.muted)),
+                AnimatedSize(
+                  duration: MediaQuery.disableAnimationsOf(context)
+                      ? Duration.zero
+                      : const Duration(milliseconds: 250),
+                  curve: Curves.easeOut,
+                  child: active
+                      ? Padding(padding: const EdgeInsets.only(top: 18), child: child)
+                      : const SizedBox.shrink(),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    ),
+  );
+}
+
+class _SellDetailsForm extends StatelessWidget {
+  const _SellDetailsForm({
+    required this.title,
+    required this.description,
+    required this.onChanged,
+    required this.onContinue,
+  });
+
+  final TextEditingController title;
+  final TextEditingController description;
+  final VoidCallback onChanged;
+  final VoidCallback onContinue;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    children: [
+      TextField(
+        controller: title,
+        maxLength: 70,
+        onChanged: (_) => onChanged(),
+        decoration: const InputDecoration(
+          hintText: 'Titre de l’annonce',
+          prefixIcon: Icon(Icons.sell_outlined),
+          counterText: '',
+        ),
+      ),
+      Align(
+        alignment: Alignment.centerRight,
+        child: Text('${title.text.length}/70', style: const TextStyle(color: AppColors.muted)),
+      ),
+      const SizedBox(height: 12),
+      TextField(
+        controller: description,
+        maxLines: 5,
+        maxLength: 500,
+        onChanged: (_) => onChanged(),
+        decoration: const InputDecoration(
+          hintText: 'Decris l’etat, le contenu et le lieu de retrait.',
+          alignLabelWithHint: true,
+          counterText: '',
+        ),
+      ),
+      Align(
+        alignment: Alignment.centerRight,
+        child: Text(
+          '${description.text.length}/500',
+          style: const TextStyle(color: AppColors.muted),
+        ),
+      ),
+      const SizedBox(height: 18),
+      _SellPrimaryButton(label: 'CONTINUER', onPressed: onContinue),
+    ],
+  );
+}
+
+class _SellPriceForm extends StatelessWidget {
+  const _SellPriceForm({
+    required this.amount,
+    required this.category,
+    required this.condition,
+    required this.onCategoryChanged,
+    required this.onConditionChanged,
+    required this.onAmountChanged,
+    required this.onContinue,
+    required this.onBack,
+  });
+
+  final TextEditingController amount;
+  final String category;
+  final ListingCondition condition;
+  final ValueChanged<String> onCategoryChanged;
+  final ValueChanged<ListingCondition> onConditionChanged;
+  final VoidCallback onAmountChanged;
+  final VoidCallback onContinue;
+  final VoidCallback onBack;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    children: [
+      TextField(
+        controller: amount,
+        onChanged: (_) => onAmountChanged(),
+        keyboardType: const TextInputType.numberWithOptions(decimal: true),
+        decoration: const InputDecoration(
+          hintText: 'Prix',
+          prefixIcon: Icon(Icons.payments_outlined),
+          suffixText: 'TND',
+        ),
+      ),
+      const SizedBox(height: 14),
+      DropdownButtonFormField<String>(
+        initialValue: category,
+        decoration: const InputDecoration(
+          prefixIcon: Icon(Icons.category_outlined),
+          labelText: 'Categorie',
+        ),
+        items: MockMarketplaceRepository.categories
+            .map((value) => DropdownMenuItem(value: value, child: Text(value)))
+            .toList(),
+        onChanged: (value) => onCategoryChanged(value ?? category),
+      ),
+      const SizedBox(height: 14),
+      DropdownButtonFormField<ListingCondition>(
+        initialValue: condition,
+        decoration: const InputDecoration(
+          prefixIcon: Icon(Icons.verified_outlined),
+          labelText: 'Etat de l’article',
+        ),
+        items: ListingCondition.values
+            .map(
+              (value) => DropdownMenuItem(
+                value: value,
+                child: Text(conditionLabel(value)),
+              ),
+            )
+            .toList(),
+        onChanged: (value) => onConditionChanged(value ?? condition),
+      ),
+      const SizedBox(height: 18),
+      _SellPrimaryButton(label: 'CONTINUER', onPressed: onContinue),
+      TextButton.icon(
+        onPressed: onBack,
+        icon: const Icon(Icons.arrow_back_rounded),
+        label: const Text('Retour'),
+      ),
+    ],
+  );
+}
+
+class _SellReview extends StatelessWidget {
+  const _SellReview({
+    required this.title,
+    required this.description,
+    required this.amount,
+    required this.category,
+    required this.condition,
+    required this.onPublish,
+    required this.onBack,
+  });
+
+  final String title;
+  final String description;
+  final String amount;
+  final String category;
+  final ListingCondition condition;
+  final VoidCallback onPublish;
+  final VoidCallback onBack;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      Container(
+        padding: const EdgeInsets.all(18),
+        decoration: BoxDecoration(
+          color: Colors.white,
+          borderRadius: BorderRadius.circular(22),
+          boxShadow: [
+            BoxShadow(
+              color: AppColors.blue.withValues(alpha: .12),
+              blurRadius: 18,
+              offset: const Offset(0, 8),
+            ),
+          ],
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(title, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w900)),
+            const SizedBox(height: 6),
+            Text('$amount TND', style: const TextStyle(color: AppColors.blueDark, fontWeight: FontWeight.w900)),
+            const SizedBox(height: 12),
+            Text('$category · ${conditionLabel(condition)}', style: const TextStyle(color: AppColors.muted)),
+            if (description.isNotEmpty) ...[
+              const SizedBox(height: 12),
+              Text(description, maxLines: 3, overflow: TextOverflow.ellipsis),
+            ],
+          ],
+        ),
+      ),
+      const SizedBox(height: 14),
+      Container(
+        padding: const EdgeInsets.all(14),
+        decoration: BoxDecoration(color: AppColors.sky, borderRadius: BorderRadius.circular(18)),
+        child: const Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Icon(Icons.shield_outlined),
+            SizedBox(width: 10),
+            Expanded(child: Text('Le retrait se fait dans un lieu public du campus. Tes coordonnees privees restent masquees.')),
+          ],
+        ),
+      ),
+      const SizedBox(height: 18),
+      _SellPrimaryButton(label: 'PUBLIER L’ANNONCE', onPressed: onPublish),
+      TextButton.icon(
+        onPressed: onBack,
+        icon: const Icon(Icons.arrow_back_rounded),
+        label: const Text('Modifier'),
+      ),
+    ],
+  );
+}
+
+class _SellPrimaryButton extends StatelessWidget {
+  const _SellPrimaryButton({required this.label, required this.onPressed});
+  final String label;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) => FilledButton(
+    onPressed: onPressed,
+    style: FilledButton.styleFrom(
+      backgroundColor: AppColors.neon,
+      foregroundColor: AppColors.ink,
+      minimumSize: const Size.fromHeight(56),
+    ),
+    child: Text(label),
+  );
+}
+
+class CreateListingScreen extends StatefulWidget {
+  const CreateListingScreen({super.key});
+
+  @override
+  State<CreateListingScreen> createState() => _CreateListingScreenState();
+}
+
+class _CreateListingScreenState extends State<CreateListingScreen> {
+  static const images = [
+    'assets/images/algorithmics_notes.png',
+    'assets/images/calculator_notebook.png',
+    'assets/images/laptop_bundle.png',
+    'assets/images/desk_lamp.png',
+  ];
+
+  final title = TextEditingController();
+  final description = TextEditingController();
+  final amount = TextEditingController();
+  String category = 'Fournitures';
+  ListingCondition condition = ListingCondition.good;
+  String image = images.first;
+  bool negotiable = true;
+
+  @override
+  void dispose() {
+    title.dispose();
+    description.dispose();
+    amount.dispose();
+    super.dispose();
+  }
+
+  bool get canPublish =>
+      title.text.trim().isNotEmpty &&
+      (double.tryParse(amount.text.replaceAll(',', '.')) ?? 0) > 0;
+
+  void chooseImage() {
+    showModalBottomSheet(
+      context: context,
+      showDragHandle: true,
+      builder: (sheetContext) => SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 0, 20, 24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              const Text(
+                'CHOISIR UNE PHOTO',
+                style: TextStyle(fontSize: 17, fontWeight: FontWeight.w900),
+              ),
+              const SizedBox(height: 6),
+              const Text('Choisis une image pour ton annonce.'),
+              const SizedBox(height: 18),
+              SizedBox(
+                height: 96,
+                child: ListView.separated(
+                  scrollDirection: Axis.horizontal,
+                  itemCount: images.length,
+                  separatorBuilder: (_, _) => const SizedBox(width: 12),
+                  itemBuilder: (_, index) => InkWell(
+                    onTap: () {
+                      setState(() => image = images[index]);
+                      Navigator.pop(sheetContext);
+                    },
+                    borderRadius: BorderRadius.circular(16),
+                    child: Ink(
+                      width: 96,
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(
+                          color: image == images[index]
+                              ? AppColors.blue
+                              : Colors.transparent,
+                          width: 3,
+                        ),
+                        image: DecorationImage(
+                          image: AssetImage(images[index]),
+                          fit: BoxFit.cover,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  void publish() {
+    if (!canPublish) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Ajoute au moins un titre et un prix.')),
+      );
+      return;
+    }
+    context.read<AppController>().publishListing(
+      title: title.text.trim(),
+      price: double.parse(amount.text.replaceAll(',', '.')),
+      category: category,
+      condition: condition,
+      description: description.text.trim().isEmpty
+          ? 'Annonce ajoutee depuis 9ach!'
+          : description.text.trim(),
+      image: image,
+    );
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Ton annonce est maintenant en ligne.')),
+    );
+    setState(() {
+      title.clear();
+      description.clear();
+      amount.clear();
+      category = 'Fournitures';
+      condition = ListingCondition.good;
+      image = images.first;
+      negotiable = true;
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    body: SafeArea(
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(20, 18, 20, 118),
+        children: [
+          Row(
+            children: [
+              const Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'NOUVELLE ANNONCE',
+                      style: TextStyle(
+                        fontSize: 25,
+                        fontWeight: FontWeight.w900,
+                        letterSpacing: -.8,
+                      ),
+                    ),
+                    SizedBox(height: 4),
+                    Text(
+                      'Mets ton article en ligne en quelques minutes.',
+                      style: TextStyle(color: AppColors.muted),
+                    ),
+                  ],
+                ),
+              ),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                decoration: BoxDecoration(
+                  color: AppColors.sky,
+                  borderRadius: BorderRadius.circular(16),
+                ),
+                child: const Row(
+                  children: [
+                    Icon(Icons.edit_note_rounded, size: 18),
+                    SizedBox(width: 5),
+                    Text('Brouillon', style: TextStyle(fontWeight: FontWeight.w800)),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 24),
+          _ComposerPanel(
+            title: 'PHOTOS',
+            subtitle: 'Une belle photo aide ton annonce a se vendre.',
+            child: InkWell(
+              onTap: chooseImage,
+              borderRadius: BorderRadius.circular(22),
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(22),
+                child: SizedBox(
+                  height: 174,
+                  width: double.infinity,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      Image.asset(image, fit: BoxFit.cover),
+                      Align(
+                        alignment: Alignment.bottomRight,
+                        child: Container(
+                          margin: const EdgeInsets.all(12),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 13,
+                            vertical: 10,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.white,
+                            borderRadius: BorderRadius.circular(14),
+                          ),
+                          child: const Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(Icons.add_a_photo_outlined, size: 18),
+                              SizedBox(width: 7),
+                              Text(
+                                'Modifier',
+                                style: TextStyle(fontWeight: FontWeight.w900),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 18),
+          _ComposerPanel(
+            title: 'LES ESSENTIELS',
+            child: Column(
+              children: [
+                TextField(
+                  controller: title,
+                  onChanged: (_) => setState(() {}),
+                  maxLength: 70,
+                  decoration: const InputDecoration(
+                    hintText: 'Ex. Calculatrice Casio scientifique',
+                    labelText: 'Titre de l’annonce',
+                    counterText: '',
+                  ),
+                ),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: Text(
+                    '${title.text.length}/70',
+                    style: const TextStyle(color: AppColors.muted, fontSize: 12),
+                  ),
+                ),
+                const SizedBox(height: 14),
+                const Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text('Categorie', style: TextStyle(fontWeight: FontWeight.w900)),
+                ),
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: MockMarketplaceRepository.categories
+                      .map(
+                        (value) => ChoiceChip(
+                          label: Text(value),
+                          selected: category == value,
+                          onSelected: (_) => setState(() => category = value),
+                          selectedColor: AppColors.blue,
+                          labelStyle: TextStyle(
+                            color: category == value ? Colors.white : AppColors.ink,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      )
+                      .toList(),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 18),
+          _ComposerPanel(
+            title: 'PRIX ET ETAT',
+            child: Column(
+              children: [
+                TextField(
+                  controller: amount,
+                  onChanged: (_) => setState(() {}),
+                  keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                  decoration: const InputDecoration(
+                    labelText: 'Prix',
+                    hintText: '0',
+                    suffixText: 'TND',
+                    prefixIcon: Icon(Icons.payments_outlined),
+                  ),
+                ),
+                const SizedBox(height: 16),
+                const Align(
+                  alignment: Alignment.centerLeft,
+                  child: Text('Etat de l’article', style: TextStyle(fontWeight: FontWeight.w900)),
+                ),
+                const SizedBox(height: 10),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: ListingCondition.values
+                      .map(
+                        (value) => ChoiceChip(
+                          label: Text(conditionLabel(value)),
+                          selected: condition == value,
+                          onSelected: (_) => setState(() => condition = value),
+                          selectedColor: AppColors.blue,
+                          labelStyle: TextStyle(
+                            color: condition == value ? Colors.white : AppColors.ink,
+                            fontWeight: FontWeight.w800,
+                          ),
+                        ),
+                      )
+                      .toList(),
+                ),
+                const SizedBox(height: 12),
+                Material(
+                  color: Colors.transparent,
+                  child: SwitchListTile.adaptive(
+                    contentPadding: EdgeInsets.zero,
+                    title: const Text(
+                      'Prix negociable',
+                      style: TextStyle(fontWeight: FontWeight.w800),
+                    ),
+                    subtitle: const Text('Les acheteurs peuvent faire une offre.'),
+                    value: negotiable,
+                    activeTrackColor: AppColors.blue,
+                    onChanged: (value) => setState(() => negotiable = value),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 18),
+          _ComposerPanel(
+            title: 'DESCRIPTION',
+            child: Column(
+              children: [
+                TextField(
+                  controller: description,
+                  onChanged: (_) => setState(() {}),
+                  maxLines: 5,
+                  maxLength: 500,
+                  decoration: const InputDecoration(
+                    hintText: 'Decris l’etat, les details inclus et ce que l’acheteur doit savoir.',
+                    alignLabelWithHint: true,
+                    counterText: '',
+                  ),
+                ),
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: Text(
+                    '${description.text.length}/500',
+                    style: const TextStyle(color: AppColors.muted, fontSize: 12),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 18),
+          Container(
+            padding: const EdgeInsets.all(16),
+            decoration: BoxDecoration(
+              color: AppColors.sky,
+              borderRadius: BorderRadius.circular(20),
+            ),
+            child: const Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Icon(Icons.location_on_outlined, color: AppColors.blueDark),
+                SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text('Retrait a El Manar', style: TextStyle(fontWeight: FontWeight.w900)),
+                      SizedBox(height: 3),
+                      Text('Choisis un lieu public du campus pour echanger en securite.'),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 22),
+          FilledButton.icon(
+            onPressed: canPublish ? publish : null,
+            icon: const Icon(Icons.publish_rounded),
+            label: const Text('PUBLIER MON ANNONCE'),
+            style: FilledButton.styleFrom(
+              backgroundColor: AppColors.neon,
+              foregroundColor: AppColors.ink,
+              minimumSize: const Size.fromHeight(58),
+              disabledBackgroundColor: AppColors.muted.withValues(alpha: .16),
+              disabledForegroundColor: AppColors.muted,
+            ),
+          ),
+          const SizedBox(height: 10),
+          const Text(
+            'Tu pourras modifier ou retirer ton annonce depuis ton profil.',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: AppColors.muted, fontSize: 12),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+class _ComposerPanel extends StatelessWidget {
+  const _ComposerPanel({required this.title, this.subtitle, required this.child});
+
+  final String title;
+  final String? subtitle;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    padding: const EdgeInsets.all(16),
+    decoration: BoxDecoration(
+      color: Colors.white,
+      borderRadius: BorderRadius.circular(24),
+      boxShadow: [
+        BoxShadow(
+          color: AppColors.blue.withValues(alpha: .08),
+          blurRadius: 18,
+          offset: const Offset(0, 8),
+        ),
+      ],
+    ),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(title, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w900)),
+        if (subtitle != null) ...[
+          const SizedBox(height: 4),
+          Text(subtitle!, style: const TextStyle(color: AppColors.muted, fontSize: 13)),
+        ],
+        const SizedBox(height: 14),
+        child,
+      ],
+    ),
+  );
 }
 
 class FavoritesScreen extends StatelessWidget {
@@ -1985,7 +3286,7 @@ class NotificationsScreen extends StatelessWidget {
                   leading: CircleAvatar(
                     backgroundColor: notification.read
                         ? Theme.of(context).colorScheme.surfaceContainerHighest
-                        : AppColors.orangeSoft,
+                        : AppColors.sky,
                     child: Icon(
                       notification.listingId == null
                           ? Icons.notifications_outlined
@@ -2099,10 +3400,712 @@ class Avatar extends StatelessWidget {
   final UserProfile user;
   @override
   Widget build(BuildContext context) => CircleAvatar(
-    backgroundColor: AppColors.orangeSoft,
+    backgroundColor: AppColors.sky,
     child: Text(
       user.initials,
       style: const TextStyle(color: AppColors.ink, fontWeight: FontWeight.w900),
     ),
   );
+}
+
+class ReferenceOnboardingScreen extends StatefulWidget {
+  const ReferenceOnboardingScreen({super.key});
+
+  @override
+  State<ReferenceOnboardingScreen> createState() =>
+      _ReferenceOnboardingScreenState();
+}
+
+class _ReferenceOnboardingScreenState extends State<ReferenceOnboardingScreen>
+    with SingleTickerProviderStateMixin {
+  late final AnimationController _entrance = AnimationController(
+    vsync: this,
+    duration: const Duration(milliseconds: 700),
+  )..forward();
+
+  @override
+  void dispose() {
+    _entrance.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final reduceMotion = MediaQuery.disableAnimationsOf(context);
+    final movement = CurvedAnimation(
+      parent: _entrance,
+      curve: Curves.easeOutCubic,
+    );
+    return Scaffold(
+      backgroundColor: AppColors.blue,
+      body: SafeArea(
+        child: Stack(
+          children: [
+          Positioned(
+            right: -84,
+            bottom: 74,
+            child: ScaleTransition(
+              scale: reduceMotion
+                  ? const AlwaysStoppedAnimation(1)
+                  : Tween<double>(begin: .82, end: 1).animate(movement),
+              child: Opacity(
+                opacity: .28,
+                child: Image.asset(
+                  'assets/images/laptop_bundle.png',
+                  width: 380,
+                  height: 380,
+                  fit: BoxFit.cover,
+                ),
+              ),
+            ),
+          ),
+          FadeTransition(
+            opacity: reduceMotion
+                ? const AlwaysStoppedAnimation(1)
+                : movement,
+            child: SlideTransition(
+              position: reduceMotion
+                  ? const AlwaysStoppedAnimation(Offset.zero)
+                  : Tween<Offset>(
+                      begin: const Offset(0, .08),
+                      end: Offset.zero,
+                    ).animate(movement),
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(24, 18, 24, 24),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                Align(
+                  alignment: Alignment.centerRight,
+                  child: TextButton(
+                    onPressed: () => _continue(context),
+                    style: TextButton.styleFrom(foregroundColor: Colors.white),
+                    child: const Text('Passer'),
+                  ),
+                ),
+                const Spacer(),
+                const Text(
+                  'TROUVE LES\nMEILLEURES\nAFFAIRES PRES\nDE TOI',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 38,
+                    height: .98,
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: -1.5,
+                  ),
+                ),
+                const SizedBox(height: 18),
+                const SizedBox(
+                  width: 270,
+                  child: Text(
+                    'Une marketplace campus simple, rapide et pensee pour les etudiants.',
+                    style: TextStyle(color: Colors.white, height: 1.45),
+                  ),
+                ),
+                const Spacer(),
+                FilledButton(
+                  onPressed: () => _continue(context),
+                  style: FilledButton.styleFrom(
+                    backgroundColor: AppColors.neon,
+                    foregroundColor: AppColors.ink,
+                    minimumSize: const Size.fromHeight(56),
+                  ),
+                  child: const Text('COMMENCER'),
+                ),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _continue(BuildContext context) {
+    context.read<AppController>().finishOnboarding();
+    Navigator.pushReplacement(
+      context,
+      MaterialPageRoute(builder: (_) => const ReferenceLoginScreen()),
+    );
+  }
+}
+
+class ReferenceLoginScreen extends StatelessWidget {
+  const ReferenceLoginScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    backgroundColor: AppColors.cream,
+    body: SafeArea(
+      child: Column(
+        children: [
+          Container(
+            width: double.infinity,
+            padding: const EdgeInsets.fromLTRB(24, 34, 24, 42),
+            decoration: const BoxDecoration(
+              color: AppColors.blue,
+              borderRadius: BorderRadius.vertical(bottom: Radius.circular(34)),
+            ),
+            child: const Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  '9ach!',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 28,
+                    fontWeight: FontWeight.w900,
+                  ),
+                ),
+                SizedBox(height: 38),
+                Text(
+                  'BON RETOUR\nSUR LE CAMPUS',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 31,
+                    height: .98,
+                    fontWeight: FontWeight.w900,
+                    letterSpacing: -1,
+                  ),
+                ),
+                SizedBox(height: 12),
+                Text(
+                  'Tes meilleures affaires sont juste ici.',
+                  style: TextStyle(color: Colors.white),
+                ),
+              ],
+            ),
+          ),
+          Expanded(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(24, 32, 24, 24),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  const TextField(
+                    keyboardType: TextInputType.emailAddress,
+                    decoration: InputDecoration(
+                      labelText: 'E-mail universitaire',
+                      prefixIcon: Icon(Icons.mail_outline_rounded),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  const TextField(
+                    obscureText: true,
+                    decoration: InputDecoration(
+                      labelText: 'Mot de passe',
+                      prefixIcon: Icon(Icons.lock_outline_rounded),
+                    ),
+                  ),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: TextButton(
+                      onPressed: () => go(context, const ResetScreen()),
+                      child: const Text('Mot de passe oublie ?'),
+                    ),
+                  ),
+                  const SizedBox(height: 8),
+                  FilledButton(
+                    onPressed: () => Navigator.pushReplacement(
+                      context,
+                      MaterialPageRoute(builder: (_) => const MarketplaceShell()),
+                    ),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: AppColors.neon,
+                      foregroundColor: AppColors.ink,
+                      minimumSize: const Size.fromHeight(58),
+                    ),
+                    child: const Text('SE CONNECTER'),
+                  ),
+                  const SizedBox(height: 12),
+                  OutlinedButton(
+                    onPressed: () => go(context, const RegisterScreen()),
+                    child: const Text('CREER MON COMPTE'),
+                  ),
+                  const Spacer(),
+                  const Center(
+                    child: Text(
+                      'Achete. Vends. Echange. Entre etudiants.',
+                      style: TextStyle(color: AppColors.muted),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    ),
+  );
+}
+
+class ReferenceHomeScreen extends StatefulWidget {
+  const ReferenceHomeScreen({super.key, required this.onSearch});
+  final VoidCallback onSearch;
+
+  @override
+  State<ReferenceHomeScreen> createState() => _ReferenceHomeScreenState();
+}
+
+class _ReferenceHomeScreenState extends State<ReferenceHomeScreen> {
+  String selectedCategory = 'Tout';
+
+  @override
+  Widget build(BuildContext context) {
+    final app = context.watch<AppController>();
+    final listings = app.listings
+        .where(
+          (listing) =>
+              listing.isAvailable &&
+              (selectedCategory == 'Tout' ||
+                  listing.category == selectedCategory),
+        )
+        .toList();
+    final people = [
+      MockMarketplaceRepository.me,
+      MockMarketplaceRepository.hana,
+      MockMarketplaceRepository.adem,
+    ];
+
+    return SafeArea(
+      child: ListView(
+        padding: const EdgeInsets.fromLTRB(20, 18, 20, 104),
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: RichText(
+                  text: const TextSpan(
+                    style: TextStyle(
+                      color: AppColors.ink,
+                      fontSize: 25,
+                      fontWeight: FontWeight.w900,
+                      letterSpacing: -1,
+                    ),
+                    children: [
+                      TextSpan(text: 'SALUT YASSINE! '),
+                      TextSpan(text: '👋'),
+                    ],
+                  ),
+                ),
+              ),
+              IconButton.filledTonal(
+                tooltip: 'Notifications',
+                onPressed: () => go(context, const NotificationsScreen()),
+                icon: const Icon(Icons.notifications_none),
+              ),
+              const SizedBox(width: 8),
+              const Avatar(user: MockMarketplaceRepository.me),
+            ],
+          ),
+          const SizedBox(height: 4),
+          const Text(
+            'Explore les meilleures affaires de ton campus.',
+            style: TextStyle(color: AppColors.muted),
+          ),
+          const SizedBox(height: 22),
+          const Text(
+            'COMMUNAUTE CAMPUS',
+            style: TextStyle(fontSize: 12, fontWeight: FontWeight.w900),
+          ),
+          const SizedBox(height: 12),
+          SizedBox(
+            height: 74,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              itemCount: people.length,
+              separatorBuilder: (_, _) => const SizedBox(width: 16),
+              itemBuilder: (_, index) => _CampusPerson(user: people[index]),
+            ),
+          ),
+          const SizedBox(height: 18),
+          InkWell(
+            onTap: widget.onSearch,
+            borderRadius: BorderRadius.circular(20),
+            child: Ink(
+              height: 56,
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              decoration: BoxDecoration(
+                color: Colors.white,
+                borderRadius: BorderRadius.circular(20),
+                boxShadow: [
+                  BoxShadow(
+                    color: AppColors.blue.withValues(alpha: .14),
+                    blurRadius: 18,
+                    offset: const Offset(0, 8),
+                  ),
+                ],
+              ),
+              child: const Row(
+                children: [
+                  Icon(Icons.search),
+                  SizedBox(width: 12),
+                  Expanded(
+                    child: Text('Rechercher un article, vendeur ou marque'),
+                  ),
+                  Icon(Icons.tune_rounded),
+                ],
+              ),
+            ),
+          ),
+          const SizedBox(height: 24),
+          Row(
+            children: [
+              const Expanded(
+                child: Text(
+                  'A decouvrir pres de toi',
+                  style: TextStyle(fontSize: 19, fontWeight: FontWeight.w900),
+                ),
+              ),
+              TextButton(
+                onPressed: widget.onSearch,
+                child: const Text('Tout voir'),
+              ),
+            ],
+          ),
+          SizedBox(
+            height: 44,
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              children: ['Tout', ...MockMarketplaceRepository.categories].map((
+                category,
+              ) {
+                final selected = category == selectedCategory;
+                return Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: ChoiceChip(
+                    label: Text(category),
+                    selected: selected,
+                    onSelected: (_) =>
+                        setState(() => selectedCategory = category),
+                    selectedColor: AppColors.ink,
+                    labelStyle: TextStyle(
+                      color: selected ? Colors.white : AppColors.ink,
+                      fontWeight: FontWeight.w700,
+                    ),
+                  ),
+                );
+              }).toList(),
+            ),
+          ),
+          const SizedBox(height: 12),
+          if (listings.isEmpty)
+            const Padding(
+              padding: EdgeInsets.all(32),
+              child: Center(
+                child: Text('Aucune annonce dans cette categorie.'),
+              ),
+            )
+          else
+            AnimatedSwitcher(
+              duration: MediaQuery.disableAnimationsOf(context)
+                  ? Duration.zero
+                  : const Duration(milliseconds: 260),
+              switchInCurve: Curves.easeOut,
+              switchOutCurve: Curves.easeIn,
+              child: GridView.builder(
+                key: ValueKey(selectedCategory),
+                shrinkWrap: true,
+                physics: const NeverScrollableScrollPhysics(),
+                itemCount: listings.length,
+                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: 2,
+                  childAspectRatio: .60,
+                  crossAxisSpacing: 12,
+                  mainAxisSpacing: 14,
+                ),
+                itemBuilder: (_, index) =>
+                    ReferenceListingCard(item: listings[index]),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+class _CampusPerson extends StatelessWidget {
+  const _CampusPerson({required this.user});
+  final UserProfile user;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    width: 58,
+    child: Column(
+      children: [
+        CircleAvatar(
+          radius: 26,
+          backgroundColor: AppColors.sky,
+          child: Text(
+            user.initials,
+            style: const TextStyle(fontWeight: FontWeight.w900),
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text(
+          user.name.split(' ').first,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700),
+        ),
+      ],
+    ),
+  );
+}
+
+class ReferenceListingCard extends StatelessWidget {
+  const ReferenceListingCard({super.key, required this.item});
+  final Listing item;
+
+  @override
+  Widget build(BuildContext context) {
+    final favorite = context.watch<AppController>().favorites.contains(item.id);
+    return InkWell(
+      onTap: () {
+        context.read<AppController>().recordListingView(item.id);
+        go(context, ReferenceDetailScreen(item: item));
+      },
+      borderRadius: BorderRadius.circular(18),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Expanded(
+            child: Stack(
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(18),
+                  child: Hero(
+                    tag: 'reference-${item.id}',
+                    child: Image.asset(
+                      item.image,
+                      width: double.infinity,
+                      fit: BoxFit.cover,
+                    ),
+                  ),
+                ),
+                Positioned(
+                  top: 8,
+                  right: 8,
+                  child: IconButton.filled(
+                    onPressed: () =>
+                        context.read<AppController>().toggleFavorite(item.id),
+                    style: IconButton.styleFrom(
+                      backgroundColor: Colors.white,
+                      foregroundColor: favorite ? Colors.red : AppColors.ink,
+                    ),
+                    icon: Icon(
+                      favorite ? Icons.favorite : Icons.favorite_border,
+                    ),
+                  ),
+                ),
+                Positioned(
+                  right: 8,
+                  bottom: 8,
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 6,
+                    ),
+                    decoration: BoxDecoration(
+                      color: AppColors.neon,
+                      borderRadius: BorderRadius.circular(14),
+                    ),
+                    child: Text(
+                      price(item.price),
+                      style: const TextStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w900,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            item.title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontWeight: FontWeight.w900),
+          ),
+          Text(
+            '${item.location}  ·  ${conditionLabel(item.condition)}',
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 11, color: AppColors.muted),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class ReferenceDetailScreen extends StatelessWidget {
+  const ReferenceDetailScreen({super.key, required this.item});
+  final Listing item;
+
+  @override
+  Widget build(BuildContext context) {
+    final listing = context.watch<AppController>().listingById(item.id) ?? item;
+    final mine = listing.seller.id == MockMarketplaceRepository.me.id;
+    return Scaffold(
+      backgroundColor: AppColors.blue,
+      appBar: AppBar(
+        backgroundColor: AppColors.blue,
+        foregroundColor: Colors.white,
+        title: const Text(
+          'DETAILS DU PRODUIT',
+          style: TextStyle(fontSize: 15, fontWeight: FontWeight.w900),
+        ),
+        centerTitle: true,
+        actions: [
+          IconButton(
+            tooltip: 'Signaler',
+            onPressed: () => go(context, const ReportScreen()),
+            icon: const Icon(Icons.flag_outlined),
+          ),
+        ],
+      ),
+      body: Column(
+        children: [
+          Expanded(
+            child: ListView(
+              padding: EdgeInsets.zero,
+              children: [
+                Hero(
+                  tag: 'reference-${listing.id}',
+                  child: ClipRRect(
+                    borderRadius: const BorderRadius.vertical(
+                      bottom: Radius.circular(30),
+                    ),
+                    child: AspectRatio(
+                      aspectRatio: 1.12,
+                      child: Image.asset(listing.image, fit: BoxFit.cover),
+                    ),
+                  ),
+                ),
+                Container(
+                  color: Colors.white,
+                  padding: const EdgeInsets.fromLTRB(20, 20, 20, 28),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              listing.location,
+                              style: const TextStyle(color: AppColors.muted),
+                            ),
+                          ),
+                          Text(
+                            price(listing.price),
+                            style: const TextStyle(
+                              color: AppColors.blueDark,
+                              fontSize: 20,
+                              fontWeight: FontWeight.w900,
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        listing.title.toUpperCase(),
+                        style: const TextStyle(
+                          fontSize: 26,
+                          height: 1,
+                          fontWeight: FontWeight.w900,
+                          letterSpacing: -1,
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                      Row(
+                        children: [
+                          const Icon(Icons.star_rounded, size: 19),
+                          const SizedBox(width: 4),
+                          Text(
+                            '${listing.seller.rating}  |  ${listing.seller.reviewCount} avis',
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 18),
+                      Container(
+                        padding: const EdgeInsets.all(14),
+                        decoration: BoxDecoration(
+                          color: AppColors.sky,
+                          borderRadius: BorderRadius.circular(16),
+                        ),
+                        child: Row(
+                          children: [
+                            Avatar(user: listing.seller),
+                            const SizedBox(width: 12),
+                            Expanded(
+                              child: Text(
+                                '${listing.seller.name}\n${listing.seller.school}',
+                                style: const TextStyle(
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            ),
+                            const Icon(
+                              Icons.verified_rounded,
+                              color: AppColors.blue,
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(height: 22),
+                      const Text(
+                        'DESCRIPTION',
+                        style: TextStyle(fontWeight: FontWeight.w900),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        listing.description,
+                        style: const TextStyle(height: 1.45),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+          Container(
+            color: Colors.white,
+            padding: const EdgeInsets.fromLTRB(20, 10, 20, 18),
+            child: Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: () => go(context, ChatScreen(item: listing)),
+                    child: const Text('CONTACTER'),
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: FilledButton(
+                    onPressed: !listing.isAvailable || mine
+                        ? null
+                        : () => showModalBottomSheet(
+                            context: context,
+                            isScrollControlled: true,
+                            builder: (_) => OfferSheet(listing: listing),
+                          ),
+                    style: FilledButton.styleFrom(
+                      backgroundColor: AppColors.neon,
+                      foregroundColor: AppColors.ink,
+                    ),
+                    child: Text(mine ? 'MON ARTICLE' : 'FAIRE UNE OFFRE'),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }

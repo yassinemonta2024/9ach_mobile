@@ -283,6 +283,7 @@ class AppController extends ChangeNotifier {
     required String category,
     required ListingCondition condition,
     required String description,
+    String image = 'assets/images/algorithmics_notes.png',
   }) {
     listings.insert(
       0,
@@ -293,7 +294,7 @@ class AppController extends ChangeNotifier {
         category: category,
         condition: condition,
         location: 'El Manar',
-        image: 'assets/images/algorithmics_notes.png',
+        image: image,
         seller: MockMarketplaceRepository.me,
         description: description,
         publishedAt: DateTime.now(),

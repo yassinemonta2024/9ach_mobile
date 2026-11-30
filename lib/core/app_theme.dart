@@ -1,27 +1,25 @@
 import 'package:flutter/material.dart';
 
 abstract class AppColors {
-  static const ink = Color(0xFF171716),
-      orange = Color(0xFFFF6B35),
-      orangeSoft = Color(0xFFFFD7C9),
-      cream = Color(0xFFF4F2ED),
+  static const ink = Color(0xFF111827),
+      blue = Color(0xFF3E9CB9),
+      blueDark = Color(0xFF287792),
+      sky = Color(0xFFE6F7FC),
+      neon = Color(0xFFE9FF6D),
+      cream = Color(0xFFF8FBFC),
       surface = Color(0xFFFFFEFC),
-      amber = Color(0xFFF5C84C),
-      muted = Color(0xFF6F6B65);
+      amber = Color(0xFFF4D85C),
+      muted = Color(0xFF64748B);
 }
 
 abstract class AppTheme {
-  static ThemeData light() => _theme(
-    Brightness.light,
-    AppColors.cream,
-    AppColors.ink,
-    AppColors.orange,
-  );
+  static ThemeData light() =>
+      _theme(Brightness.light, AppColors.cream, AppColors.ink, AppColors.blue);
   static ThemeData dark() => _theme(
     Brightness.dark,
     const Color(0xFF181716),
     const Color(0xFFF8F6F1),
-    AppColors.orange,
+    AppColors.blue,
   );
   static ThemeData _theme(
     Brightness brightness,
