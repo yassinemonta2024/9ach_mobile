@@ -4,11 +4,11 @@ import 'package:provider/provider.dart';
 import 'package:nineach/core/navigation/app_navigation.dart';
 import 'package:nineach/core/theme/app_theme.dart';
 import 'package:nineach/core/utils/formatters.dart';
-import 'package:nineach/data/mock_marketplace_repository.dart';
 import 'package:nineach/features/listing/widgets/offer_sheet.dart';
 import 'package:nineach/features/listing/widgets/seller_card.dart';
 import 'package:nineach/features/messages/chat_screen.dart';
 import 'package:nineach/features/report/report_screen.dart';
+import 'package:nineach/data/report_input.dart';
 import 'package:nineach/models/marketplace_models.dart';
 import 'package:nineach/shared/widgets/avatar.dart';
 import 'package:nineach/shared/widgets/fade_slide_in.dart';
@@ -26,7 +26,7 @@ class ListingDetailScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final app = context.watch<AppController>();
     final listing = app.listingById(item.id) ?? item;
-    final mine = listing.seller.id == MockMarketplaceRepository.me.id;
+    final mine = listing.seller.id == app.currentUserId;
     final favorite = app.favorites.contains(listing.id);
     final screenHeight = MediaQuery.sizeOf(context).height;
     final imageHeight = screenHeight * .46;
@@ -46,7 +46,7 @@ class ListingDetailScreen extends StatelessWidget {
               tag: 'reference-${listing.id}',
               child: ColoredBox(
                 color: AppColors.tileFor(listing.id),
-                child: Image.asset(listing.image, fit: BoxFit.cover),
+                child: _ListingImage(path: listing.image),
               ),
             ),
           ),
@@ -248,7 +248,17 @@ class ListingDetailScreen extends StatelessWidget {
                       icon: Icons.outlined_flag_rounded,
                       background: Colors.white,
                       foreground: AppColors.muted,
-                      onPressed: () => go(context, const ReportScreen()),
+                      onPressed: () => go(
+                        context,
+                        ReportScreen(
+                          target: ReportTarget(
+                            type: ReportTargetType.listing,
+                            id: listing.id,
+                            ownerId: listing.seller.id,
+                            label: listing.title,
+                          ),
+                        ),
+                      ),
                     ),
                   ],
                 ),
@@ -270,6 +280,25 @@ class ListingDetailScreen extends StatelessWidget {
             ),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _ListingImage extends StatelessWidget {
+  const _ListingImage({required this.path});
+
+  final String path;
+
+  @override
+  Widget build(BuildContext context) {
+    final isRemote = Uri.tryParse(path)?.hasScheme == true;
+    if (!isRemote) return Image.asset(path, fit: BoxFit.cover);
+    return Image.network(
+      path,
+      fit: BoxFit.cover,
+      errorBuilder: (_, _, _) => const Center(
+        child: Icon(Icons.broken_image_outlined, color: AppColors.muted),
       ),
     );
   }

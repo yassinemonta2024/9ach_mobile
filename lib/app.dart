@@ -2,12 +2,15 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import 'package:nineach/core/theme/app_theme.dart';
-import 'package:nineach/features/auth/login_screen.dart';
-import 'package:nineach/features/onboarding/onboarding_screen.dart';
+import 'package:nineach/features/splash/splash_screen.dart';
 import 'package:nineach/state/app_controller.dart';
 
 class NineachApp extends StatelessWidget {
-  const NineachApp({super.key});
+  const NineachApp({super.key, this.startup});
+
+  /// Startup work the launch splash waits for (Firebase initialisation).
+  final Future<void>? startup;
+
   @override
   Widget build(BuildContext context) => Consumer<AppController>(
     builder: (_, app, _) => MaterialApp(
@@ -16,7 +19,7 @@ class NineachApp extends StatelessWidget {
       theme: AppTheme.light(),
       darkTheme: AppTheme.dark(),
       themeMode: app.themeMode,
-      home: app.onboardingDone ? const LoginScreen() : const OnboardingScreen(),
+      home: SplashScreen(startup: startup),
     ),
   );
 }

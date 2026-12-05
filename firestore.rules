@@ -1,0 +1,526 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function ownsUser(userId) {
+      return signedIn() && request.auth.uid == userId;
+    }
+
+    // Legacy profiles predate these fields. Missing values therefore remain an
+    // active member account; only an explicit server-managed suspension blocks
+    // marketplace access.
+    function isSuspended(userId) {
+      return exists(/databases/$(database)/documents/users/$(userId))
+        && get(/databases/$(database)/documents/users/$(userId)).data.keys().hasAll(['accountStatus'])
+        && get(/databases/$(database)/documents/users/$(userId)).data.accountStatus == 'suspended';
+    }
+
+    function hasActiveAccount() {
+      return signedIn() && !isSuspended(request.auth.uid);
+    }
+
+    function isModerator() {
+      return hasActiveAccount()
+        && exists(/databases/$(database)/documents/users/$(request.auth.uid))
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.keys().hasAll(['role'])
+        && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'moderator';
+    }
+
+    function validText(value, maxLength) {
+      return value is string && value.size() > 0 && value.size() <= maxLength;
+    }
+
+    function validOptionalText(value, maxLength) {
+      return value is string && value.size() <= maxLength;
+    }
+
+    function validCategoryName(value) {
+      return validText(value, 50) && !value.matches('.*[/].*');
+    }
+
+    function isActiveCategory(name) {
+      return validCategoryName(name)
+        && (
+          (
+            exists(/databases/$(database)/documents/categories/$(name))
+            && get(/databases/$(database)/documents/categories/$(name)).data.name == name
+            && get(/databases/$(database)/documents/categories/$(name)).data.status == 'active'
+          )
+          || (
+            !exists(/databases/$(database)/documents/categories/$(name))
+            && name in ['Livres', 'Tech', 'Mode', 'Logement', 'Fournitures', 'Autres']
+          )
+        );
+    }
+
+    function hasOnlyProfileFields() {
+      return request.resource.data.keys().hasOnly([
+        'displayName',
+        'school',
+        'field',
+        'createdAt',
+        'updatedAt',
+      ]);
+    }
+
+    function hasOnlyStoredUserFields() {
+      return request.resource.data.keys().hasOnly([
+        'displayName',
+        'school',
+        'field',
+        'createdAt',
+        'updatedAt',
+        'role',
+        'accountStatus',
+        'moderatedAt',
+        'moderatedBy',
+      ]);
+    }
+
+    function hasAllProfileFields() {
+      return request.resource.data.keys().hasAll([
+        'displayName',
+        'school',
+        'field',
+        'createdAt',
+        'updatedAt',
+      ]);
+    }
+
+    function hasValidProfileContent() {
+      return validText(request.resource.data.displayName, 80)
+        && validText(request.resource.data.school, 120)
+        && validText(request.resource.data.field, 120);
+    }
+
+    function hasOnlyPublicProfileFields() {
+      return request.resource.data.keys().hasOnly([
+        'displayName',
+        'school',
+        'field',
+        'location',
+        'createdAt',
+        'updatedAt',
+      ]);
+    }
+
+    function hasAllPublicProfileFields() {
+      return request.resource.data.keys().hasAll([
+        'displayName',
+        'school',
+        'field',
+        'location',
+        'createdAt',
+        'updatedAt',
+      ]);
+    }
+
+    function hasValidPublicProfileContent() {
+      return validText(request.resource.data.displayName, 80)
+        && validText(request.resource.data.school, 120)
+        && validText(request.resource.data.field, 120)
+        && validText(request.resource.data.location, 120);
+    }
+
+    function validListingContent() {
+      return validText(request.resource.data.title, 120)
+        && validText(request.resource.data.description, 1000)
+        && validText(request.resource.data.imageUrl, 2000)
+        && request.resource.data.priceTnd is number
+        && request.resource.data.priceTnd > 0
+        && request.resource.data.priceTnd <= 100000
+        && request.resource.data.condition in ['Neuf', 'Comme neuf', 'Très bon état', 'Bon état', 'Utilisé']
+        && validText(request.resource.data.sellerName, 80)
+        && validText(request.resource.data.sellerField, 120)
+        && validText(request.resource.data.location, 120);
+    }
+
+    function validCategoryDocument(categoryId) {
+      return request.resource.data.keys().hasOnly([
+          'name', 'status', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy',
+        ])
+        && request.resource.data.keys().hasAll([
+          'name', 'status', 'createdAt', 'updatedAt', 'createdBy', 'updatedBy',
+        ])
+        && request.resource.data.name == categoryId
+        && validCategoryName(request.resource.data.name)
+        && request.resource.data.status in ['active', 'archived']
+        && request.resource.data.createdAt is timestamp
+        && request.resource.data.updatedAt == request.time
+        && request.resource.data.createdBy is string
+        && request.resource.data.updatedBy == request.auth.uid;
+    }
+
+    function hasOnlyListingFields() {
+      return request.resource.data.keys().hasOnly([
+        'title', 'description', 'imageUrl', 'priceTnd', 'category', 'condition',
+        'sellerId', 'sellerName', 'sellerField', 'location', 'status',
+        'publishedAt', 'updatedAt',
+      ]);
+    }
+
+    function validOfferContent() {
+      return request.resource.data.listingId is string
+        && validText(request.resource.data.listingTitle, 120)
+        && request.resource.data.buyerId is string
+        && request.resource.data.sellerId is string
+        && validText(request.resource.data.buyerName, 80)
+        && request.resource.data.amount is number
+        && request.resource.data.amount > 0
+        && request.resource.data.amount <= 100000
+        && request.resource.data.message is string
+        && request.resource.data.message.size() <= 500;
+    }
+
+    function validReviewContent() {
+      return request.resource.data.keys().hasOnly([
+          'listingId', 'sellerId', 'buyerId', 'offerId', 'authorName',
+          'rating', 'comment', 'createdAt',
+        ])
+        && request.resource.data.keys().hasAll([
+          'listingId', 'sellerId', 'buyerId', 'offerId', 'authorName',
+          'rating', 'comment', 'createdAt',
+        ])
+        && request.resource.data.listingId is string
+        && request.resource.data.sellerId is string
+        && request.resource.data.buyerId is string
+        && request.resource.data.offerId is string
+        && validText(request.resource.data.authorName, 80)
+        && request.resource.data.rating is int
+        && request.resource.data.rating >= 1
+        && request.resource.data.rating <= 5
+        && validText(request.resource.data.comment, 500)
+        && request.resource.data.createdAt == request.time;
+    }
+
+    function isConversationParticipant(conversationId) {
+      return hasActiveAccount()
+        && request.auth.uid in get(/databases/$(database)/documents/conversations/$(conversationId)).data.participantIds;
+    }
+
+    function isConversationParticipantAfter(conversationId) {
+      return hasActiveAccount()
+        && request.auth.uid in getAfter(/databases/$(database)/documents/conversations/$(conversationId)).data.participantIds;
+    }
+
+    function validConversationContent() {
+      return request.resource.data.keys().hasOnly([
+          'listingId', 'listingTitle', 'sellerId', 'sellerName', 'buyerId', 'buyerName',
+          'listingPrice', 'listingImageUrl',
+          'participantIds', 'lastMessageText', 'lastMessageType', 'lastMessageSenderId',
+          'lastMessageAt', 'createdAt', 'updatedAt',
+        ])
+        && request.resource.data.listingId is string
+        && validText(request.resource.data.listingTitle, 120)
+        && request.resource.data.listingPrice is number
+        && request.resource.data.listingPrice > 0
+        && request.resource.data.listingPrice <= 100000
+        && validText(request.resource.data.listingImageUrl, 2000)
+        && request.resource.data.sellerId is string
+        && validText(request.resource.data.sellerName, 80)
+        && request.resource.data.buyerId is string
+        && validText(request.resource.data.buyerName, 80)
+        && request.resource.data.participantIds is list
+        && request.resource.data.participantIds.size() == 2
+        && request.resource.data.participantIds.hasAll([
+          request.resource.data.sellerId,
+          request.resource.data.buyerId,
+        ])
+        && request.resource.data.sellerId != request.resource.data.buyerId
+        && validText(request.resource.data.lastMessageText, 2000)
+        && request.resource.data.lastMessageType == 'text'
+        && request.resource.data.lastMessageSenderId is string;
+    }
+
+    function validChatMessage() {
+      return request.resource.data.keys().hasOnly([
+          'senderId', 'recipientId', 'type', 'text', 'createdAt', 'clientCreatedAt',
+        ])
+        && request.resource.data.senderId is string
+        && request.resource.data.recipientId is string
+        && request.resource.data.senderId != request.resource.data.recipientId
+        && request.resource.data.type == 'text'
+        && validText(request.resource.data.text, 2000)
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.clientCreatedAt is timestamp;
+    }
+
+    function validReportContent() {
+      return request.resource.data.keys().hasOnly([
+          'targetType', 'targetId', 'targetOwnerId', 'targetLabel',
+          'reporterId', 'reporterName', 'reason', 'details', 'status',
+          'createdAt', 'updatedAt', 'resolution', 'reviewedAt', 'reviewedBy',
+        ])
+        && request.resource.data.targetType in ['listing', 'profile']
+        && validText(request.resource.data.targetId, 160)
+        && validText(request.resource.data.targetOwnerId, 160)
+        && validText(request.resource.data.targetLabel, 160)
+        && request.resource.data.reporterId is string
+        && validText(request.resource.data.reporterName, 80)
+        && validText(request.resource.data.reason, 120)
+        && validOptionalText(request.resource.data.details, 500)
+        && request.resource.data.status in ['open', 'resolved', 'dismissed'];
+    }
+
+    function validReportTarget() {
+      return (
+        request.resource.data.targetType == 'listing'
+        && exists(/databases/$(database)/documents/listings/$(request.resource.data.targetId))
+        && get(/databases/$(database)/documents/listings/$(request.resource.data.targetId)).data.sellerId == request.resource.data.targetOwnerId
+        && get(/databases/$(database)/documents/listings/$(request.resource.data.targetId)).data.title == request.resource.data.targetLabel
+      ) || (
+        request.resource.data.targetType == 'profile'
+        && request.resource.data.targetId == request.resource.data.targetOwnerId
+        && exists(/databases/$(database)/documents/publicProfiles/$(request.resource.data.targetId))
+        && get(/databases/$(database)/documents/publicProfiles/$(request.resource.data.targetId)).data.displayName == request.resource.data.targetLabel
+      );
+    }
+
+    match /users/{userId} {
+      allow create: if ownsUser(userId)
+        && hasOnlyProfileFields()
+        && hasAllProfileFields()
+        && hasValidProfileContent()
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+
+      // A suspended member may still read their own state so Flutter can show
+      // a clear suspension screen instead of a misleading permission error.
+      allow get: if ownsUser(userId) || isModerator();
+      allow list: if false;
+
+      allow update: if ownsUser(userId)
+        && hasOnlyStoredUserFields()
+        && hasAllProfileFields()
+        && hasValidProfileContent()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'displayName',
+          'school',
+          'field',
+          'updatedAt',
+        ])
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.updatedAt == request.time;
+
+      // Moderators may change only the account state. Role assignment stays
+      // outside the client entirely and is handled by the local Admin SDK tool.
+      allow update: if isModerator()
+        && hasOnlyStoredUserFields()
+        && hasAllProfileFields()
+        && hasValidProfileContent()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'accountStatus',
+          'moderatedAt',
+          'moderatedBy',
+        ])
+        && request.resource.data.accountStatus in ['active', 'suspended']
+        && request.resource.data.moderatedAt == request.time
+        && request.resource.data.moderatedBy == request.auth.uid;
+
+      allow delete: if false;
+
+      match /favorites/{listingId} {
+        allow read: if ownsUser(userId) && hasActiveAccount();
+        allow create: if ownsUser(userId)
+          && hasActiveAccount()
+          && request.resource.data.keys().hasOnly(['listingId', 'createdAt'])
+          && request.resource.data.listingId == listingId
+          && request.resource.data.createdAt == request.time;
+        allow update: if false;
+        allow delete: if ownsUser(userId) && hasActiveAccount();
+      }
+    }
+
+    match /categories/{categoryId} {
+      allow read: if hasActiveAccount();
+      allow create: if isModerator()
+        && validCategoryDocument(categoryId)
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.createdBy == request.auth.uid;
+      allow update: if isModerator()
+        && validCategoryDocument(categoryId)
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.createdBy == resource.data.createdBy;
+      allow delete: if false;
+    }
+
+    match /publicProfiles/{profileId} {
+      allow read: if hasActiveAccount();
+      allow create: if ownsUser(profileId)
+        && hasOnlyPublicProfileFields()
+        && hasAllPublicProfileFields()
+        && hasValidPublicProfileContent()
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+
+      allow update: if ownsUser(profileId)
+        && hasValidPublicProfileContent()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'displayName',
+          'school',
+          'field',
+          'location',
+          'updatedAt',
+        ])
+        && request.resource.data.createdAt == resource.data.createdAt
+        && request.resource.data.updatedAt == request.time;
+
+      allow delete: if false;
+    }
+
+    match /listings/{listingId} {
+      allow read: if hasActiveAccount();
+      allow create: if hasActiveAccount()
+        && hasOnlyListingFields()
+        && validListingContent()
+        && isActiveCategory(request.resource.data.category)
+        && request.resource.data.sellerId == request.auth.uid
+        && request.resource.data.status == 'active'
+        && request.resource.data.publishedAt == request.time
+        && request.resource.data.updatedAt == request.time;
+
+      allow update: if hasActiveAccount()
+        && resource.data.sellerId == request.auth.uid
+        && request.resource.data.sellerId == resource.data.sellerId
+        && request.resource.data.publishedAt == resource.data.publishedAt
+        && validListingContent()
+        && (
+          request.resource.data.category == resource.data.category
+          || isActiveCategory(request.resource.data.category)
+        )
+        && request.resource.data.status in ['active', 'reserved', 'sold', 'draft']
+        && request.resource.data.updatedAt == request.time;
+
+      allow delete: if (hasActiveAccount() && resource.data.sellerId == request.auth.uid)
+        || isModerator();
+    }
+
+    match /reviews/{reviewId} {
+      allow read: if hasActiveAccount();
+      allow create: if hasActiveAccount()
+        && validReviewContent()
+        && reviewId == request.resource.data.listingId + '--' + request.auth.uid
+        && request.resource.data.buyerId == request.auth.uid
+        && request.resource.data.sellerId != request.auth.uid
+        && get(/databases/$(database)/documents/listings/$(request.resource.data.listingId)).data.status == 'sold'
+        && get(/databases/$(database)/documents/listings/$(request.resource.data.listingId)).data.sellerId == request.resource.data.sellerId
+        && get(/databases/$(database)/documents/offers/$(request.resource.data.offerId)).data.status == 'accepted'
+        && get(/databases/$(database)/documents/offers/$(request.resource.data.offerId)).data.listingId == request.resource.data.listingId
+        && get(/databases/$(database)/documents/offers/$(request.resource.data.offerId)).data.buyerId == request.auth.uid
+        && get(/databases/$(database)/documents/offers/$(request.resource.data.offerId)).data.sellerId == request.resource.data.sellerId;
+      allow update, delete: if false;
+    }
+
+    match /reports/{reportId} {
+      allow read: if hasActiveAccount()
+        && (resource.data.reporterId == request.auth.uid || isModerator());
+
+      allow create: if hasActiveAccount()
+        && validReportContent()
+        && validReportTarget()
+        && request.resource.data.reporterId == request.auth.uid
+        && request.resource.data.reporterId != request.resource.data.targetOwnerId
+        && request.resource.data.status == 'open'
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time;
+
+      allow update: if isModerator()
+        && validReportContent()
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'status', 'resolution', 'reviewedAt', 'reviewedBy', 'updatedAt',
+        ])
+        && resource.data.status == 'open'
+        && request.resource.data.status in ['resolved', 'dismissed']
+        && validOptionalText(request.resource.data.resolution, 500)
+        && request.resource.data.reviewedAt == request.time
+        && request.resource.data.reviewedBy == request.auth.uid
+        && request.resource.data.updatedAt == request.time;
+
+      allow delete: if false;
+    }
+
+    match /offers/{offerId} {
+      allow read: if hasActiveAccount()
+        && (resource.data.buyerId == request.auth.uid || resource.data.sellerId == request.auth.uid);
+
+      allow create: if hasActiveAccount()
+        && validOfferContent()
+        && request.resource.data.keys().hasOnly([
+          'listingId', 'listingTitle', 'sellerId', 'buyerId', 'buyerName', 'amount', 'message',
+          'status', 'createdAt', 'updatedAt',
+        ])
+        && request.resource.data.buyerId == request.auth.uid
+        && request.resource.data.sellerId != request.auth.uid
+        && request.resource.data.status == 'pending'
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time
+        && get(/databases/$(database)/documents/listings/$(request.resource.data.listingId)).data.sellerId == request.resource.data.sellerId
+        && get(/databases/$(database)/documents/listings/$(request.resource.data.listingId)).data.title == request.resource.data.listingTitle
+        && get(/databases/$(database)/documents/listings/$(request.resource.data.listingId)).data.status == 'active';
+
+      allow update: if hasActiveAccount()
+        && resource.data.sellerId == request.auth.uid
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['status', 'updatedAt'])
+        && resource.data.status == 'pending'
+        && request.resource.data.status in ['accepted', 'refused']
+        && request.resource.data.updatedAt == request.time
+        && (
+          request.resource.data.status == 'refused'
+          || (
+            get(/databases/$(database)/documents/listings/$(resource.data.listingId)).data.status == 'active'
+            && getAfter(/databases/$(database)/documents/listings/$(resource.data.listingId)).data.status == 'reserved'
+          )
+        );
+
+      allow delete: if false;
+    }
+
+    match /conversations/{conversationId} {
+      allow read: if hasActiveAccount() && request.auth.uid in resource.data.participantIds;
+
+      allow create: if hasActiveAccount()
+        && validConversationContent()
+        && request.resource.data.buyerId == request.auth.uid
+        && request.resource.data.lastMessageSenderId == request.auth.uid
+        && request.resource.data.createdAt == request.time
+        && request.resource.data.updatedAt == request.time
+        && get(/databases/$(database)/documents/listings/$(request.resource.data.listingId)).data.sellerId == request.resource.data.sellerId
+        && get(/databases/$(database)/documents/listings/$(request.resource.data.listingId)).data.title == request.resource.data.listingTitle
+        && get(/databases/$(database)/documents/listings/$(request.resource.data.listingId)).data.priceTnd == request.resource.data.listingPrice
+        && get(/databases/$(database)/documents/listings/$(request.resource.data.listingId)).data.imageUrl == request.resource.data.listingImageUrl
+        && get(/databases/$(database)/documents/listings/$(request.resource.data.listingId)).data.sellerName == request.resource.data.sellerName;
+
+      allow update: if hasActiveAccount()
+        && request.auth.uid in resource.data.participantIds
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+          'lastMessageText', 'lastMessageType', 'lastMessageSenderId',
+          'lastMessageAt', 'updatedAt',
+        ])
+        && validText(request.resource.data.lastMessageText, 2000)
+        && request.resource.data.lastMessageType == 'text'
+        && request.resource.data.lastMessageSenderId == request.auth.uid
+        && request.resource.data.lastMessageAt == request.time
+        && request.resource.data.updatedAt == request.time;
+
+      allow delete: if false;
+
+      match /messages/{messageId} {
+        allow read: if isConversationParticipant(conversationId);
+        allow create: if isConversationParticipantAfter(conversationId)
+          && validChatMessage()
+          && request.resource.data.senderId == request.auth.uid
+          && request.resource.data.senderId in getAfter(/databases/$(database)/documents/conversations/$(conversationId)).data.participantIds
+          && request.resource.data.recipientId in getAfter(/databases/$(database)/documents/conversations/$(conversationId)).data.participantIds;
+        allow update, delete: if false;
+      }
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

@@ -3,7 +3,6 @@ import 'package:provider/provider.dart';
 
 import 'package:nineach/core/navigation/app_navigation.dart';
 import 'package:nineach/core/theme/app_theme.dart';
-import 'package:nineach/data/mock_marketplace_repository.dart';
 import 'package:nineach/features/home/widgets/category_tab.dart';
 import 'package:nineach/features/notifications/notifications_screen.dart';
 import 'package:nineach/shared/widgets/empty_state.dart';
@@ -33,6 +32,12 @@ class _HomeScreenState extends State<HomeScreen> {
                   listing.category == selectedCategory),
         )
         .toList();
+    final categories = app.listings
+        .map((listing) => listing.category)
+        .where((category) => category.isNotEmpty)
+        .toSet()
+        .toList()
+      ..sort();
     final unread = app.notifications.where((n) => !n.read).length;
 
     return SafeArea(
@@ -127,12 +132,12 @@ class _HomeScreenState extends State<HomeScreen> {
             height: 34,
             child: ListView.separated(
               scrollDirection: Axis.horizontal,
-              itemCount: MockMarketplaceRepository.categories.length + 1,
+              itemCount: categories.length + 1,
               separatorBuilder: (_, _) => const SizedBox(width: 22),
               itemBuilder: (_, index) {
                 final category = index == 0
                     ? 'Tout'
-                    : MockMarketplaceRepository.categories[index - 1];
+                    : categories.elementAt(index - 1);
                 return CategoryTab(
                   label: category,
                   selected: category == selectedCategory,
@@ -142,7 +147,22 @@ class _HomeScreenState extends State<HomeScreen> {
             ),
           ),
           const SizedBox(height: 14),
-          if (listings.isEmpty)
+          if (app.catalogLoading)
+            const Padding(
+              padding: EdgeInsets.symmetric(vertical: 64),
+              child: Center(
+                child: CircularProgressIndicator(
+                  semanticsLabel: 'Chargement des annonces',
+                ),
+              ),
+            )
+          else if (app.catalogError != null)
+            EmptyState(
+              icon: Icons.cloud_off_rounded,
+              title: 'Catalogue indisponible',
+              message: app.catalogError!,
+            )
+          else if (listings.isEmpty)
             const EmptyState(
               icon: Icons.inventory_2_outlined,
               title: 'Rien pour le moment',

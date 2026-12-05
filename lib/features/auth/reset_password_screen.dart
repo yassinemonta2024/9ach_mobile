@@ -56,14 +56,14 @@ class _ResetScreenState extends State<ResetScreen> {
         icon: Icons.lock_reset_rounded,
         title: 'Mot de passe oublié ?',
         subtitle:
-            'Entre ton e-mail universitaire, on t’envoie un lien pour en '
+            'Entre ton adresse e-mail, on t’envoie un lien pour en '
             'choisir un nouveau.',
       ),
       Form(
         key: _form,
         child: AuthField(
-          label: 'E-mail universitaire',
-          hint: 'prenom.nom@universite.tn',
+          label: 'Adresse e-mail',
+          hint: 'exemple@email.com',
           icon: Icons.mail_outline_rounded,
           controller: _email,
           keyboardType: TextInputType.emailAddress,

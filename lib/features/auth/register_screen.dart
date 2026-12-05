@@ -1,11 +1,16 @@
 import 'package:flutter/material.dart';
 
+import 'package:nineach/core/auth/auth_repository.dart';
+import 'package:nineach/core/firebase/user_profile_input.dart';
 import 'package:nineach/core/theme/app_theme.dart';
 import 'package:nineach/features/auth/widgets/auth_widgets.dart';
 import 'package:nineach/features/shell/marketplace_shell.dart';
+import 'package:nineach/shared/widgets/action_feedback.dart';
 
 class RegisterScreen extends StatefulWidget {
-  const RegisterScreen({super.key});
+  const RegisterScreen({super.key, this.authRepository});
+
+  final AuthRepository? authRepository;
 
   @override
   State<RegisterScreen> createState() => _RegisterScreenState();
@@ -13,18 +18,56 @@ class RegisterScreen extends StatefulWidget {
 
 class _RegisterScreenState extends State<RegisterScreen> {
   final _form = GlobalKey<FormState>();
+  final _name = TextEditingController();
+  final _email = TextEditingController();
+  final _school = TextEditingController();
+  final _field = TextEditingController();
+  final _password = TextEditingController();
   bool _acceptedTerms = false;
   bool _showTermsError = false;
+  bool _submitting = false;
 
-  void _submit() {
+  @override
+  void dispose() {
+    _name.dispose();
+    _email.dispose();
+    _school.dispose();
+    _field.dispose();
+    _password.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
     final valid = _form.currentState?.validate() ?? false;
     setState(() => _showTermsError = !_acceptedTerms);
-    if (!valid || !_acceptedTerms) return;
+    if (!valid || !_acceptedTerms || _submitting) return;
     FocusScope.of(context).unfocus();
-    Navigator.of(context).pushAndRemoveUntil(
-      MaterialPageRoute(builder: (_) => const MarketplaceShell()),
-      (_) => false,
-    );
+    setState(() => _submitting = true);
+    try {
+      await (widget.authRepository ?? FirebaseAuthRepository()).register(
+        email: _email.text,
+        password: _password.text,
+        profile: UserProfileInput(
+          displayName: _name.text,
+          school: _school.text,
+          field: _field.text,
+        ),
+      );
+      if (!mounted) return;
+      Navigator.of(context).pushAndRemoveUntil(
+        MaterialPageRoute(builder: (_) => const MarketplaceShell()),
+        (_) => false,
+      );
+    } on AuthException catch (error) {
+      if (!mounted) return;
+      showActionFeedback(
+        context,
+        message: error.message,
+        tone: ActionFeedbackTone.error,
+      );
+    } finally {
+      if (mounted) setState(() => _submitting = false);
+    }
   }
 
   @override
@@ -50,7 +93,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
       const AuthHeader(
         icon: Icons.school_outlined,
         title: 'Rejoins ton campus',
-        subtitle: 'Crée ton compte avec ton e-mail universitaire.',
+        subtitle: 'Crée ton compte en quelques secondes.',
       ),
       Form(
         key: _form,
@@ -58,22 +101,24 @@ class _RegisterScreenState extends State<RegisterScreen> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const AuthField(
+              AuthField(
                 label: 'Nom complet',
                 hint: 'Yassine Saidi',
                 icon: Icons.person_outline_rounded,
                 autofillHints: [AutofillHints.name],
                 validator: AuthValidators.required,
+                controller: _name,
               ),
-              const AuthField(
-                label: 'E-mail universitaire',
-                hint: 'prenom.nom@universite.tn',
+              AuthField(
+                label: 'Adresse e-mail',
+                hint: 'exemple@email.com',
                 icon: Icons.mail_outline_rounded,
                 keyboardType: TextInputType.emailAddress,
                 autofillHints: [AutofillHints.email],
                 validator: AuthValidators.email,
+                controller: _email,
               ),
-              const Row(
+              Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Expanded(
@@ -82,6 +127,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       hint: 'FST, INSAT…',
                       icon: Icons.apartment_rounded,
                       validator: AuthValidators.required,
+                      controller: _school,
                     ),
                   ),
                   SizedBox(width: 12),
@@ -91,13 +137,15 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       hint: 'Informatique',
                       icon: Icons.menu_book_outlined,
                       validator: AuthValidators.required,
+                      controller: _field,
                     ),
                   ),
                 ],
               ),
-              const PasswordField(
+              PasswordField(
                 newPassword: true,
                 validator: AuthValidators.newPassword,
+                controller: _password,
               ),
               _TermsCheckbox(
                 value: _acceptedTerms,
@@ -108,7 +156,10 @@ class _RegisterScreenState extends State<RegisterScreen> {
                 }),
               ),
               const SizedBox(height: 16),
-              AuthPrimaryButton(label: 'Créer mon compte', onPressed: _submit),
+              AuthPrimaryButton(
+                label: _submitting ? 'Création en cours…' : 'Créer mon compte',
+                onPressed: _submitting ? null : _submit,
+              ),
             ],
           ),
         ),

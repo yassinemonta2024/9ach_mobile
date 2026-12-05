@@ -1,5 +1,10 @@
-import 'package:flutter/material.dart';
+import 'dart:async';
 
+import 'package:flutter/material.dart';
+import 'package:firebase_auth/firebase_auth.dart';
+
+import '../data/firebase_marketplace_repository.dart';
+import '../data/favorites_repository.dart';
 import '../data/mock_marketplace_repository.dart';
 import '../models/marketplace_models.dart';
 import '../services/recommendation_service.dart';
@@ -10,6 +15,11 @@ class AppController extends ChangeNotifier {
   String campus = 'El Manar';
   final Set<String> favorites = {'calc'};
   final List<Listing> listings = [...MockMarketplaceRepository.listings];
+  bool catalogLoading = false;
+  String? catalogError;
+  StreamSubscription<List<Listing>>? _catalogSubscription;
+  StreamSubscription<Set<String>>? _favoritesSubscription;
+  String? _favoritesUserId;
   final List<String> recentSearches = ['calculatrice', 'chaise bureau'];
   final List<Conversation> conversations = [
     ...MockMarketplaceRepository.conversations(),
@@ -45,6 +55,64 @@ class AppController extends ChangeNotifier {
     viewedIds: viewedListingIds,
     preferredCategories: const {'Tech', 'Livres'},
   );
+
+  Future<void> loadFirestoreCatalog({
+    FirebaseMarketplaceRepository? repository,
+  }) async {
+    if (catalogLoading) return;
+    catalogLoading = true;
+    catalogError = null;
+    notifyListeners();
+    try {
+      final remoteListings =
+          await (repository ?? FirebaseMarketplaceRepository())
+              .fetchActiveListings();
+      listings
+        ..clear()
+        ..addAll(remoteListings);
+    } catch (_) {
+      catalogError = 'Impossible de charger les annonces. Réessaie.';
+    } finally {
+      catalogLoading = false;
+      notifyListeners();
+    }
+  }
+
+  /// Keeps the public feed aligned with Firestore. In particular, reserved and
+  /// sold listings disappear from discovery as soon as their status changes.
+  void startFirestoreCatalogStream({
+    FirebaseMarketplaceRepository? repository,
+  }) {
+    if (_catalogSubscription != null) return;
+    catalogLoading = true;
+    catalogError = null;
+    notifyListeners();
+    _catalogSubscription = (repository ?? FirebaseMarketplaceRepository())
+        .watchActiveListings()
+        .listen(
+          (remoteListings) {
+            listings
+              ..clear()
+              ..addAll(remoteListings);
+            catalogLoading = false;
+            catalogError = null;
+            notifyListeners();
+          },
+          onError: (_, _) {
+            catalogLoading = false;
+            catalogError = 'Impossible de charger les annonces. Réessaie.';
+            notifyListeners();
+          },
+        );
+  }
+
+  @override
+  void dispose() {
+    _catalogSubscription?.cancel();
+    _favoritesSubscription?.cancel();
+    super.dispose();
+  }
+
   void finishOnboarding() {
     onboardingDone = true;
     notifyListeners();
@@ -60,9 +128,39 @@ class AppController extends ChangeNotifier {
     notifyListeners();
   }
 
-  void toggleFavorite(String id) {
-    favorites.contains(id) ? favorites.remove(id) : favorites.add(id);
+  void startFirestoreFavoritesStream({FavoritesRepository? repository}) {
+    final userId = currentUserId;
+    if (_favoritesUserId == userId) return;
+    _favoritesSubscription?.cancel();
+    _favoritesUserId = userId;
+    _favoritesSubscription = (repository ?? FavoritesRepository())
+        .watchIds(userId)
+        .listen((remoteIds) {
+          favorites
+            ..clear()
+            ..addAll(remoteIds);
+          notifyListeners();
+        });
+  }
+
+  Future<void> toggleFavorite(String id) async {
+    final wasSaved = favorites.contains(id);
+    if (wasSaved) {
+      favorites.remove(id);
+    } else {
+      favorites.add(id);
+    }
     notifyListeners();
+    try {
+      await FavoritesRepository().setSaved(listingId: id, saved: !wasSaved);
+    } catch (_) {
+      if (wasSaved) {
+        favorites.add(id);
+      } else {
+        favorites.remove(id);
+      }
+      notifyListeners();
+    }
   }
 
   void recordListingView(String id) {
@@ -104,7 +202,14 @@ class AppController extends ChangeNotifier {
     return true;
   }
 
-  String get currentUserId => MockMarketplaceRepository.me.id;
+  String get currentUserId {
+    try {
+      return FirebaseAuth.instance.currentUser?.uid ??
+          MockMarketplaceRepository.me.id;
+    } catch (_) {
+      return MockMarketplaceRepository.me.id;
+    }
+  }
 
   /// Messages of one conversation, oldest first.
   List<ChatMessage> messagesIn(String conversationId) =>

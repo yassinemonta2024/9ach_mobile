@@ -1,11 +1,15 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import 'package:nineach/core/theme/app_theme.dart';
 import 'package:nineach/core/utils/formatters.dart';
-import 'package:nineach/data/mock_marketplace_repository.dart';
+import 'package:nineach/core/auth/auth_repository.dart';
+import 'package:nineach/data/marketplace_category_repository.dart';
+import 'package:nineach/data/marketplace_write_repository.dart';
 import 'package:nineach/models/marketplace_models.dart';
 import 'package:nineach/state/app_controller.dart';
+import 'package:nineach/shared/widgets/action_feedback.dart';
 
 class CreateListingScreen extends StatefulWidget {
   const CreateListingScreen({super.key});
@@ -22,6 +26,8 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
     'assets/images/desk_lamp.png',
   ];
 
+  final _categoryRepository = MarketplaceCategoryRepository();
+  late final _activeCategories = _categoryRepository.watchActiveCategories();
   final title = TextEditingController();
   final description = TextEditingController();
   final amount = TextEditingController();
@@ -29,6 +35,7 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
   ListingCondition condition = ListingCondition.good;
   String image = images.first;
   bool negotiable = true;
+  bool _publishing = false;
 
   @override
   void dispose() {
@@ -41,6 +48,76 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
   bool get canPublish =>
       title.text.trim().isNotEmpty &&
       (double.tryParse(amount.text.replaceAll(',', '.')) ?? 0) > 0;
+
+  Widget _categoryPicker() => StreamBuilder<List<MarketplaceCategory>>(
+    stream: _activeCategories,
+    builder: (context, snapshot) {
+      final categories =
+          snapshot.data ??
+          MarketplaceCategoryRepository.defaultCategoryNames
+              .map((name) => MarketplaceCategory(name: name, isActive: true))
+              .toList();
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (snapshot.hasError)
+            const Padding(
+              padding: EdgeInsets.only(bottom: 8),
+              child: Text(
+                'Catégories hors ligne : les catégories par défaut sont affichées.',
+                style: TextStyle(color: AppColors.muted, fontSize: 12),
+              ),
+            ),
+          if (categories.isEmpty)
+            const Text('Aucune catégorie active pour le moment.')
+          else
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: categories
+                  .map(
+                    (value) => ChoiceChip(
+                      label: Text(value.name),
+                      selected: category == value.name,
+                      onSelected: (_) => setState(() => category = value.name),
+                      selectedColor: AppColors.accent,
+                      labelStyle: TextStyle(
+                        color: category == value.name
+                            ? Colors.white
+                            : AppColors.ink,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  )
+                  .toList(),
+            ),
+        ],
+      );
+    },
+  );
+
+  Widget _publishButton() => StreamBuilder<List<MarketplaceCategory>>(
+    stream: _activeCategories,
+    builder: (context, snapshot) {
+      final categories =
+          snapshot.data?.map((value) => value.name).toList() ??
+          MarketplaceCategoryRepository.defaultCategoryNames;
+      return FilledButton.icon(
+        onPressed: canPublish && !_publishing && categories.contains(category)
+            ? publish
+            : null,
+        icon: const Icon(Icons.publish_rounded),
+        label: const Text('PUBLIER MON ANNONCE'),
+        style: FilledButton.styleFrom(
+          backgroundColor: AppColors.green,
+          foregroundColor: Colors.white,
+          minimumSize: const Size.fromHeight(58),
+          disabledBackgroundColor: AppColors.muted.withValues(alpha: .16),
+          disabledForegroundColor: AppColors.muted,
+        ),
+      );
+    },
+  );
 
   void chooseImage() {
     showModalBottomSheet(
@@ -98,35 +175,67 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
     );
   }
 
-  void publish() {
+  Future<void> publish() async {
     if (!canPublish) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Ajoute au moins un titre et un prix.')),
+      showActionFeedback(
+        context,
+        message: 'Ajoute au moins un titre et un prix.',
+        tone: ActionFeedbackTone.error,
       );
       return;
     }
-    context.read<AppController>().publishListing(
-      title: title.text.trim(),
-      price: double.parse(amount.text.replaceAll(',', '.')),
-      category: category,
-      condition: condition,
-      description: description.text.trim().isEmpty
-          ? 'Annonce ajoutee depuis 9ach!'
-          : description.text.trim(),
-      image: image,
-    );
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Ton annonce est maintenant en ligne.')),
-    );
-    setState(() {
-      title.clear();
-      description.clear();
-      amount.clear();
-      category = 'Fournitures';
-      condition = ListingCondition.good;
-      image = images.first;
-      negotiable = true;
-    });
+    if (_publishing) return;
+    setState(() => _publishing = true);
+    try {
+      if (!await _categoryRepository.isActiveCategory(category)) {
+        throw const AuthException(
+          'Choisis une catégorie active pour cette annonce.',
+        );
+      }
+      await MarketplaceWriteRepository().createListing(
+        title: title.text,
+        priceTnd: double.parse(amount.text.replaceAll(',', '.')),
+        category: category,
+        condition: condition,
+        description: description.text.trim().isEmpty
+            ? 'Annonce ajoutée depuis 9ach!'
+            : description.text,
+        imageUrl: image,
+      );
+      if (!mounted) return;
+      await context.read<AppController>().loadFirestoreCatalog();
+      if (!mounted) return;
+      showActionFeedback(
+        context,
+        message: 'Ton annonce est maintenant en ligne.',
+        tone: ActionFeedbackTone.success,
+      );
+      setState(() {
+        title.clear();
+        description.clear();
+        amount.clear();
+        category = 'Fournitures';
+        condition = ListingCondition.good;
+        image = images.first;
+        negotiable = true;
+      });
+    } on AuthException catch (error) {
+      if (!mounted) return;
+      showActionFeedback(
+        context,
+        message: error.message,
+        tone: ActionFeedbackTone.error,
+      );
+    } on FirebaseException {
+      if (!mounted) return;
+      showActionFeedback(
+        context,
+        message: 'Impossible de vérifier la catégorie ou publier l’annonce.',
+        tone: ActionFeedbackTone.error,
+      );
+    } finally {
+      if (mounted) setState(() => _publishing = false);
+    }
   }
 
   @override
@@ -260,26 +369,7 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
                   ),
                 ),
                 const SizedBox(height: 10),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: MockMarketplaceRepository.categories
-                      .map(
-                        (value) => ChoiceChip(
-                          label: Text(value),
-                          selected: category == value,
-                          onSelected: (_) => setState(() => category = value),
-                          selectedColor: AppColors.accent,
-                          labelStyle: TextStyle(
-                            color: category == value
-                                ? Colors.white
-                                : AppColors.ink,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                      )
-                      .toList(),
-                ),
+                _categoryPicker(),
               ],
             ),
           ),
@@ -410,18 +500,7 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
             ),
           ),
           const SizedBox(height: 22),
-          FilledButton.icon(
-            onPressed: canPublish ? publish : null,
-            icon: const Icon(Icons.publish_rounded),
-            label: const Text('PUBLIER MON ANNONCE'),
-            style: FilledButton.styleFrom(
-              backgroundColor: AppColors.green,
-              foregroundColor: Colors.white,
-              minimumSize: const Size.fromHeight(58),
-              disabledBackgroundColor: AppColors.muted.withValues(alpha: .16),
-              disabledForegroundColor: AppColors.muted,
-            ),
-          ),
+          _publishButton(),
           const SizedBox(height: 10),
           const Text(
             'Tu pourras modifier ou retirer ton annonce depuis ton profil.',

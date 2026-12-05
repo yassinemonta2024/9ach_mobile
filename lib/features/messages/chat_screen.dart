@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:provider/provider.dart';
 
 import 'package:nineach/core/navigation/app_navigation.dart';
@@ -6,6 +7,7 @@ import 'package:nineach/core/theme/app_theme.dart';
 import 'package:nineach/core/utils/formatters.dart';
 import 'package:nineach/features/messages/widgets/chat_composer.dart';
 import 'package:nineach/features/messages/widgets/chat_listing_banner.dart';
+import 'package:nineach/features/messages/firebase_chat_screen.dart';
 import 'package:nineach/features/messages/widgets/message_bubble.dart';
 import 'package:nineach/features/profile/profile_screen.dart';
 import 'package:nineach/models/marketplace_models.dart';
@@ -15,15 +17,32 @@ import 'package:nineach/shared/widgets/square_icon_button.dart';
 import 'package:nineach/state/app_controller.dart';
 
 /// One-to-one conversation about [item].
-class ChatScreen extends StatefulWidget {
+class ChatScreen extends StatelessWidget {
   const ChatScreen({super.key, required this.item});
   final Listing item;
 
   @override
-  State<ChatScreen> createState() => _ChatScreenState();
+  Widget build(BuildContext context) {
+    try {
+      if (FirebaseAuth.instance.currentUser != null) {
+        return FirebaseChatScreen(listing: item);
+      }
+    } catch (_) {
+      // Firebase is intentionally absent from isolated widget tests.
+    }
+    return LegacyChatScreen(item: item);
+  }
 }
 
-class _ChatScreenState extends State<ChatScreen> {
+class LegacyChatScreen extends StatefulWidget {
+  const LegacyChatScreen({super.key, required this.item});
+  final Listing item;
+
+  @override
+  State<LegacyChatScreen> createState() => _LegacyChatScreenState();
+}
+
+class _LegacyChatScreenState extends State<LegacyChatScreen> {
   final _input = TextEditingController();
   final _focus = FocusNode();
   late final Conversation _conversation;

@@ -1,8 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:provider/provider.dart';
 
 import 'package:nineach/core/navigation/app_navigation.dart';
-import 'package:nineach/features/favorites/favorites_screen.dart';
+import 'package:nineach/core/auth/account_access.dart';
+import 'package:nineach/core/firebase/firebase_services.dart';
+import 'package:nineach/features/account/suspended_account_screen.dart';
+import 'package:nineach/features/activity/activity_screen.dart';
 import 'package:nineach/features/home/home_screen.dart';
 import 'package:nineach/features/messages/messages_screen.dart';
 import 'package:nineach/features/profile/profile_screen.dart';
@@ -23,6 +27,26 @@ class _MarketplaceShellState extends State<MarketplaceShell>
     with SingleTickerProviderStateMixin {
   int _tab = 0;
 
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback(
+      (_) => _loadFirestoreCatalog(),
+    );
+  }
+
+  Future<void> _loadFirestoreCatalog() async {
+    try {
+      if (FirebaseAuth.instance.currentUser == null) return;
+    } catch (_) {
+      return;
+    }
+    if (!mounted) return;
+    final app = context.read<AppController>();
+    app.startFirestoreCatalogStream();
+    app.startFirestoreFavoritesStream();
+  }
+
   late final AnimationController _switch = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 300),
@@ -39,7 +63,7 @@ class _MarketplaceShellState extends State<MarketplaceShell>
 
   late final List<Widget> _pages = [
     HomeScreen(onSearch: () => go(context, const SearchScreen())),
-    const FavoritesScreen(),
+    const ActivityScreen(),
     const CreateListingScreen(),
     const MessagesScreen(),
     const ProfileScreen(),
@@ -60,6 +84,30 @@ class _MarketplaceShellState extends State<MarketplaceShell>
 
   @override
   Widget build(BuildContext context) {
+    final user = _firebaseUserOrNull();
+    if (user == null) return _buildMarketplace(context);
+    return StreamBuilder(
+      stream: nineachFirestore.collection('users').doc(user.uid).snapshots(),
+      builder: (context, snapshot) {
+        if (snapshot.hasData &&
+            !AccountAccess.fromFirestore(snapshot.data?.data())
+                .canUseMarketplace) {
+          return const SuspendedAccountScreen();
+        }
+        return _buildMarketplace(context);
+      },
+    );
+  }
+
+  User? _firebaseUserOrNull() {
+    try {
+      return FirebaseAuth.instance.currentUser;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Widget _buildMarketplace(BuildContext context) {
     final app = context.watch<AppController>();
     final unread = app.conversations.fold<int>(
       0,

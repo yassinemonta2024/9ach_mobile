@@ -28,7 +28,7 @@ class ListingCard extends StatelessWidget {
               tag: 'reference-${item.id}',
               child: ColoredBox(
                 color: AppColors.tileFor(item.id),
-                child: Image.asset(item.image, fit: BoxFit.cover),
+                child: _ListingImage(path: item.image),
               ),
             ),
           ),
@@ -79,6 +79,25 @@ class ListingCard extends StatelessWidget {
             style: const TextStyle(fontSize: 12, color: AppColors.muted),
           ),
         ],
+      ),
+    );
+  }
+}
+
+class _ListingImage extends StatelessWidget {
+  const _ListingImage({required this.path});
+
+  final String path;
+
+  @override
+  Widget build(BuildContext context) {
+    final isRemote = Uri.tryParse(path)?.hasScheme == true;
+    if (!isRemote) return Image.asset(path, fit: BoxFit.cover);
+    return Image.network(
+      path,
+      fit: BoxFit.cover,
+      errorBuilder: (_, _, _) => const Center(
+        child: Icon(Icons.broken_image_outlined, color: AppColors.muted),
       ),
     );
   }

@@ -1,9 +1,10 @@
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
 
 import 'package:nineach/core/utils/formatters.dart';
+import 'package:nineach/core/auth/auth_repository.dart';
+import 'package:nineach/data/marketplace_write_repository.dart';
 import 'package:nineach/models/marketplace_models.dart';
-import 'package:nineach/state/app_controller.dart';
+import 'package:nineach/shared/widgets/action_feedback.dart';
 
 class OfferSheet extends StatefulWidget {
   const OfferSheet({super.key, required this.listing});
@@ -61,22 +62,30 @@ class _OfferSheetState extends State<OfferSheet> {
         ),
         const SizedBox(height: 16),
         FilledButton(
-          onPressed: () {
-            final accepted = context.read<AppController>().submitOffer(
-              listingId: widget.listing.id,
-              amount: double.tryParse(amount.text.replaceAll(',', '.')) ?? 0,
-              message: message.text,
-            );
-            Navigator.pop(context);
-            ScaffoldMessenger.of(context).showSnackBar(
-              SnackBar(
-                content: Text(
-                  accepted
-                      ? 'Offre envoyée à ${widget.listing.seller.name}.'
-                      : 'Cette offre ne peut plus être envoyée.',
-                ),
-              ),
-            );
+          onPressed: () async {
+            try {
+              await MarketplaceWriteRepository().sendOffer(
+                listingId: widget.listing.id,
+                listingTitle: widget.listing.title,
+                sellerId: widget.listing.seller.id,
+                amount: double.tryParse(amount.text.replaceAll(',', '.')) ?? 0,
+                message: message.text,
+              );
+              if (!context.mounted) return;
+              Navigator.pop(context);
+              showActionFeedback(
+                context,
+                message: 'Offre envoyée à ${widget.listing.seller.name}.',
+                tone: ActionFeedbackTone.success,
+              );
+            } on AuthException catch (error) {
+              if (!context.mounted) return;
+              showActionFeedback(
+                context,
+                message: error.message,
+                tone: ActionFeedbackTone.error,
+              );
+            }
           },
           child: const Text('Envoyer l’offre'),
         ),

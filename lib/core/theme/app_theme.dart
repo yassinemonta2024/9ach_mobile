@@ -1,30 +1,37 @@
 import 'package:flutter/material.dart';
+import 'package:google_fonts/google_fonts.dart';
 
 import 'package:nineach/core/navigation/app_navigation.dart';
 
 /// Soft, airy marketplace palette: white surfaces, pale grey fields,
 /// a green accent for selection/favourites and green primary actions.
 abstract class AppColors {
-  static const ink = Color(0xFF222631),
+  static const ink = Color(0xFF0B1A14),
       // Brand accent: selection, favourites, links, my chat bubbles.
       accent = Color(
-        0xFF3DAE4F,
+        0xFF0E9F6E,
       ),
-      accentDark = Color(0xFF2F9A41),
-      accentSoft = Color(0xFFE6F5E8),
+      accentDark = Color(0xFF047857),
+      accentSoft = Color(0xFFE7F6EF),
       // Primary call-to-action buttons.
       green = Color(
-        0xFF3DAE4F,
+        0xFF0E9F6E,
       ),
-      greenDark = Color(0xFF2F9A41),
-      field = Color(0xFFF4F5F7),
-      line = Color(0xFFEDEEF1),
+      greenDark = Color(0xFF047857),
+      field = Color(0xFFF2FAF6),
+      line = Color(0xFFE4EBE8),
       surface = Color(0xFFFFFFFF),
-      canvas = Color(0xFFFAFAFB),
-      muted = Color(0xFF9399A4),
-      body = Color(0xFF6B717C),
+      canvas = Color(0xFFF6F8F7),
+      muted = Color(0xFF76867F),
+      body = Color(0xFF33433C),
       star = accent,
-      online = Color(0xFF3DAE4F),
+      // Profile redesign tokens.
+      deep = Color(0xFF043D2B),
+      amber = Color(0xFFF6A609),
+      amberSoft = Color(0xFFFFF4DC),
+      danger = Color(0xFFE8505B),
+      track = Color(0xFFEDF1EF),
+      online = Color(0xFF20C785),
       // Pastel tile backgrounds for product cards.
       tileGreen = Color(
         0xFFD9EBD3,
@@ -64,7 +71,7 @@ abstract class AppTheme {
       useMaterial3: true,
       brightness: brightness,
       colorScheme: scheme,
-      scaffoldBackgroundColor: surface,
+      scaffoldBackgroundColor: light ? AppColors.canvas : surface,
       splashFactory: InkSparkle.splashFactory,
       pageTransitionsTheme: const PageTransitionsTheme(
         builders: {
@@ -76,18 +83,21 @@ abstract class AppTheme {
           TargetPlatform.fuchsia: SoftSlidePageTransitionsBuilder(),
         },
       ),
-      textTheme: ThemeData(brightness: brightness).textTheme
-          .apply(bodyColor: text, displayColor: text)
-          .copyWith(
-            headlineSmall: const TextStyle(
-              fontWeight: FontWeight.w700,
-              letterSpacing: -0.4,
-            ),
-            titleLarge: const TextStyle(
-              fontWeight: FontWeight.w700,
-              letterSpacing: -0.2,
-            ),
-          ),
+      textTheme:
+          GoogleFonts.plusJakartaSansTextTheme(
+                ThemeData(brightness: brightness).textTheme,
+              )
+              .apply(bodyColor: text, displayColor: text)
+              .copyWith(
+                headlineSmall: const TextStyle(
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: -0.4,
+                ),
+                titleLarge: const TextStyle(
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: -0.2,
+                ),
+              ),
       appBarTheme: AppBarTheme(
         backgroundColor: surface,
         foregroundColor: text,

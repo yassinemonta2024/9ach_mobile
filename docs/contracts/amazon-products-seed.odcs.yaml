@@ -1,0 +1,54 @@
+apiVersion: v3.0.2
+kind: DataContract
+id: amazon-products-demo-seed
+name: Amazon products demo seed source
+status: draft
+version: 1.0.0
+tenant: nineach
+domain: marketplace
+description:
+  purpose: One-time curated product-reference source for the 9ach demonstration catalogue.
+  limitations: Source seller identities, reviews, delivery claims, and prices are excluded.
+servers:
+  local_file:
+    type: local
+    environment: development
+schema:
+  - name: amazon_products_csv
+    physicalType: csv
+    physicalName: amazon-products.csv
+    properties:
+      delimiter: ","
+      quoting: double_quote
+      encoding: utf-8
+      lineEnding: lf
+    fields:
+      - name: asin
+        type: string
+        required: true
+        unique: true
+      - name: title
+        type: string
+        required: true
+      - name: image_url
+        type: string
+        required: true
+      - name: final_price
+        type: string
+        required: false
+      - name: currency
+        type: string
+        required: true
+      - name: categories
+        type: string
+        required: true
+quality:
+  - type: sql
+    description: Select only distinct ASINs with a non-empty title, image URL, and parseable price.
+  - type: custom
+    description: Every selected image URL must return HTTP 200 and an image content type at seed time.
+  - type: custom
+    description: Source reviews, seller identity, source prices, and delivery data must not enter the seed.
+support:
+  - channel: Local course-project asset supplied by the project team.
+    description: One-time dataset; no scheduled delivery.

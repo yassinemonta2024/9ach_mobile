@@ -1,32 +1,27 @@
+import 'dart:math' as math;
+
 import 'package:flutter/material.dart';
 
 import 'package:nineach/core/theme/app_theme.dart';
 import 'package:nineach/shared/widgets/fade_slide_in.dart';
 import 'package:nineach/shared/widgets/square_icon_button.dart';
 
-/// "9ach!" wordmark with the accent-coloured exclamation mark.
+/// The official 9ach! logo (with its "student marketplace" tagline).
 class BrandMark extends StatelessWidget {
-  const BrandMark({super.key, this.size = 26});
-  final double size;
+  const BrandMark({super.key, this.width = 156});
+  final double width;
+
+  static const asset = 'assets/images/brand/nineach_logo.png';
 
   @override
-  Widget build(BuildContext context) => Text.rich(
-    TextSpan(
-      children: const [
-        TextSpan(text: '9ach'),
-        TextSpan(
-          text: '!',
-          style: TextStyle(color: AppColors.accent),
-        ),
-      ],
-      style: TextStyle(
-        fontSize: size,
-        fontWeight: FontWeight.w800,
-        letterSpacing: -.5,
-        color: AppColors.ink,
-      ),
+  Widget build(BuildContext context) => Align(
+    alignment: Alignment.centerLeft,
+    child: Image.asset(
+      asset,
+      width: width,
+      filterQuality: FilterQuality.medium,
+      semanticLabel: '9ach! student marketplace',
     ),
-    semanticsLabel: '9ach!',
   );
 }
 
@@ -116,23 +111,129 @@ class AuthHeader extends StatelessWidget {
         ),
         const SizedBox(height: 20),
       ],
-      Text(
-        title,
-        style: const TextStyle(
-          fontSize: 26,
-          height: 1.2,
-          fontWeight: FontWeight.w700,
-          letterSpacing: -.5,
-        ),
-      ),
+      AnimatedAuthTitle(title),
       const SizedBox(height: 8),
-      Text(
-        subtitle,
-        style: const TextStyle(color: AppColors.muted, height: 1.45),
+      FadeSlideIn(
+        delay: const Duration(milliseconds: 320),
+        duration: const Duration(milliseconds: 420),
+        offset: const Offset(0, 10),
+        child: Text(
+          subtitle,
+          style: const TextStyle(color: AppColors.muted, height: 1.45),
+        ),
       ),
       const SizedBox(height: 28),
     ],
   );
+}
+
+/// Auth page title: the words rise in one after another and a trailing
+/// waving hand (👋) waves twice once the words have landed. Static when the
+/// platform asks for reduced motion. Announced as a single heading.
+class AnimatedAuthTitle extends StatefulWidget {
+  const AnimatedAuthTitle(this.title, {super.key});
+
+  final String title;
+
+  @override
+  State<AnimatedAuthTitle> createState() => _AnimatedAuthTitleState();
+}
+
+class _AnimatedAuthTitleState extends State<AnimatedAuthTitle>
+    with SingleTickerProviderStateMixin {
+  static const _wordStagger = 90; // ms between words
+  static const _wordDuration = 460;
+  static const _wave = 900;
+
+  late final List<String> _words = widget.title.split(' ');
+  late final bool _waves = _words.last == '👋';
+  late final int _wordsEnd = _wordStagger * (_words.length - 1) + _wordDuration;
+  late final AnimationController _controller = AnimationController(
+    vsync: this,
+    duration: Duration(milliseconds: _wordsEnd + (_waves ? _wave : 0)),
+  );
+
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _controller.value = 1;
+    } else if (_controller.value == 0 && !_controller.isAnimating) {
+      _controller.forward();
+    }
+  }
+
+  @override
+  void dispose() {
+    _controller.dispose();
+    super.dispose();
+  }
+
+  double _interval(int startMs, int lengthMs, Curve curve) {
+    final total = _controller.duration!.inMilliseconds;
+    final t = (_controller.value * total - startMs) / lengthMs;
+    return curve.transform(t.clamp(0.0, 1.0));
+  }
+
+  /// Rotation (radians) of the hand: two quick waves, then rest.
+  double _waveAngle() {
+    final t = _interval(_wordsEnd, _wave, Curves.linear);
+    if (t == 0 || t == 1) return 0;
+    const peak = 0.32; // ≈ 18°
+    return peak * math.sin(t * 4 * math.pi) * (1 - t);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    const style = TextStyle(
+      fontSize: 28,
+      height: 1.2,
+      fontWeight: FontWeight.w800,
+      letterSpacing: -.6,
+      color: AppColors.ink,
+    );
+    return Semantics(
+      container: true,
+      header: true,
+      label: widget.title,
+      child: ExcludeSemantics(
+        child: AnimatedBuilder(
+          animation: _controller,
+          builder: (context, _) => Wrap(
+            spacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.end,
+            children: [
+              for (var i = 0; i < _words.length; i++)
+                Builder(
+                  builder: (context) {
+                    final p = _interval(
+                      i * _wordStagger,
+                      _wordDuration,
+                      Curves.easeOutCubic,
+                    );
+                    Widget word = Text(_words[i], style: style);
+                    if (_waves && i == _words.length - 1) {
+                      word = Transform.rotate(
+                        angle: _waveAngle(),
+                        alignment: const Alignment(.4, .8),
+                        child: word,
+                      );
+                    }
+                    return Opacity(
+                      opacity: p,
+                      child: Transform.translate(
+                        offset: Offset(0, 14 * (1 - p)),
+                        child: word,
+                      ),
+                    );
+                  },
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }
 
 /// Label above a filled text field.

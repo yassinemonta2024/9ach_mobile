@@ -1,14 +1,18 @@
 import 'package:flutter/material.dart';
 
+import 'package:nineach/core/auth/auth_repository.dart';
 import 'package:nineach/core/navigation/app_navigation.dart';
 import 'package:nineach/core/theme/app_theme.dart';
 import 'package:nineach/features/auth/register_screen.dart';
 import 'package:nineach/features/auth/reset_password_screen.dart';
 import 'package:nineach/features/auth/widgets/auth_widgets.dart';
 import 'package:nineach/features/shell/marketplace_shell.dart';
+import 'package:nineach/shared/widgets/action_feedback.dart';
 
 class LoginScreen extends StatefulWidget {
-  const LoginScreen({super.key});
+  const LoginScreen({super.key, this.authRepository});
+
+  final AuthRepository? authRepository;
 
   @override
   State<LoginScreen> createState() => _LoginScreenState();
@@ -18,6 +22,7 @@ class _LoginScreenState extends State<LoginScreen> {
   final _form = GlobalKey<FormState>();
   final _email = TextEditingController();
   final _password = TextEditingController();
+  bool _submitting = false;
 
   @override
   void dispose() {
@@ -26,10 +31,27 @@ class _LoginScreenState extends State<LoginScreen> {
     super.dispose();
   }
 
-  void _submit() {
-    // Demo mode: no credentials required, go straight in.
+  Future<void> _submit() async {
+    if (_submitting || !(_form.currentState?.validate() ?? false)) return;
     FocusScope.of(context).unfocus();
-    goReplace(context, const MarketplaceShell());
+    setState(() => _submitting = true);
+    try {
+      await (widget.authRepository ?? FirebaseAuthRepository()).signIn(
+        email: _email.text,
+        password: _password.text,
+      );
+      if (!mounted) return;
+      goReplace(context, const MarketplaceShell());
+    } on AuthException catch (error) {
+      if (!mounted) return;
+      showActionFeedback(
+        context,
+        message: error.message,
+        tone: ActionFeedbackTone.error,
+      );
+    } finally {
+      if (mounted) setState(() => _submitting = false);
+    }
   }
 
   @override
@@ -67,16 +89,18 @@ class _LoginScreenState extends State<LoginScreen> {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
               AuthField(
-                label: 'E-mail universitaire',
-                hint: 'prenom.nom@universite.tn',
+                label: 'Adresse e-mail',
+                hint: 'exemple@email.com',
                 icon: Icons.mail_outline_rounded,
                 controller: _email,
                 keyboardType: TextInputType.emailAddress,
                 autofillHints: const [AutofillHints.email],
+                validator: AuthValidators.email,
               ),
               PasswordField(
                 controller: _password,
                 onSubmitted: (_) => _submit(),
+                validator: AuthValidators.password,
               ),
               Align(
                 alignment: Alignment.centerRight,
@@ -89,7 +113,10 @@ class _LoginScreenState extends State<LoginScreen> {
                 ),
               ),
               const SizedBox(height: 8),
-              AuthPrimaryButton(label: 'Se connecter', onPressed: _submit),
+              AuthPrimaryButton(
+                label: _submitting ? 'Connexion en cours…' : 'Se connecter',
+                onPressed: _submitting ? null : _submit,
+              ),
             ],
           ),
         ),

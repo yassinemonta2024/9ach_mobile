@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import 'package:nineach/core/theme/app_theme.dart';
-import 'package:nineach/data/mock_marketplace_repository.dart';
+import 'package:nineach/data/marketplace_category_repository.dart';
 import 'package:nineach/models/marketplace_models.dart';
 import 'package:nineach/services/recommendation_service.dart';
 import 'package:nineach/shared/widgets/square_icon_button.dart';
@@ -23,6 +23,8 @@ class _SearchScreenState extends State<SearchScreen> {
   bool underFifty = false;
   bool hasSearched = false;
   bool showingSaved = false;
+  final _categoryRepository = MarketplaceCategoryRepository();
+  late final _activeCategories = _categoryRepository.watchActiveCategories();
 
   static const categoryStyles = <String, (IconData, Color)>{
     'Livres': (Icons.menu_book_rounded, Color(0xFFFBE2C6)),
@@ -140,36 +142,64 @@ class _SearchScreenState extends State<SearchScreen> {
               ),
             ),
             const SizedBox(height: 14),
-            SizedBox(
-              height: 40,
-              child: ListView(
-                scrollDirection: Axis.horizontal,
-                padding: const EdgeInsets.symmetric(horizontal: 20),
-                children: [
-                  FilterChip(
-                    label: const Text('≤ 50 TND'),
-                    selected: underFifty,
-                    onSelected: (value) => setState(() {
-                      underFifty = value;
-                      hasSearched = true;
-                    }),
-                  ),
-                  const SizedBox(width: 8),
-                  ...MockMarketplaceRepository.categories.map(
-                    (value) => Padding(
-                      padding: const EdgeInsets.only(right: 8),
-                      child: FilterChip(
-                        label: Text(value),
-                        selected: category == value,
-                        onSelected: (selected) => setState(() {
-                          category = selected ? value : null;
-                          hasSearched = true;
-                        }),
+            StreamBuilder<List<MarketplaceCategory>>(
+              stream: _activeCategories,
+              builder: (context, categorySnapshot) {
+                final categories =
+                    categorySnapshot.data ??
+                    MarketplaceCategoryRepository.defaultCategoryNames
+                        .map(
+                          (name) =>
+                              MarketplaceCategory(name: name, isActive: true),
+                        )
+                        .toList();
+                return Column(
+                  children: [
+                    if (categorySnapshot.hasError)
+                      const Padding(
+                        padding: EdgeInsets.only(bottom: 4),
+                        child: Text(
+                          'Catégories hors ligne : les valeurs par défaut sont affichées.',
+                          style: TextStyle(
+                            color: AppColors.muted,
+                            fontSize: 11,
+                          ),
+                        ),
+                      ),
+                    SizedBox(
+                      height: 40,
+                      child: ListView(
+                        scrollDirection: Axis.horizontal,
+                        padding: const EdgeInsets.symmetric(horizontal: 20),
+                        children: [
+                          FilterChip(
+                            label: const Text('≤ 50 TND'),
+                            selected: underFifty,
+                            onSelected: (value) => setState(() {
+                              underFifty = value;
+                              hasSearched = true;
+                            }),
+                          ),
+                          const SizedBox(width: 8),
+                          ...categories.map(
+                            (value) => Padding(
+                              padding: const EdgeInsets.only(right: 8),
+                              child: FilterChip(
+                                label: Text(value.name),
+                                selected: category == value.name,
+                                onSelected: (selected) => setState(() {
+                                  category = selected ? value.name : null;
+                                  hasSearched = true;
+                                }),
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ),
-                  ),
-                ],
-              ),
+                  ],
+                );
+              },
             ),
             const SizedBox(height: 16),
             Expanded(

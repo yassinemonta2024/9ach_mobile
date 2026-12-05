@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Amazon products dataset profile</title>
+  <style>
+    :root { color-scheme: dark; --bg:#0c1020; --panel:#171d33; --line:#2d3658; --text:#eef2ff; --muted:#aab4d5; --ok:#67d7a6; --warn:#ffca75; }
+    body { margin:0; background:var(--bg); color:var(--text); font:16px/1.55 system-ui,sans-serif; }
+    main { max-width:1000px; margin:auto; padding:48px 24px 80px; }
+    h1 { font-size:2.3rem; margin:.2rem 0; } h2 { margin-top:42px; }
+    p,li { color:var(--muted); } .lead { font-size:1.15rem; }
+    .kpis { display:grid; grid-template-columns:repeat(auto-fit,minmax(130px,1fr)); gap:12px; margin:28px 0; }
+    .kpi, pre { background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:16px; }
+    .kpi strong { display:block; font-size:1.7rem; color:var(--text); } .ok { color:var(--ok); } .warn { color:var(--warn); }
+    table { width:100%; border-collapse:collapse; } th,td { text-align:left; padding:9px; border-bottom:1px solid var(--line); } th { color:var(--text); }
+    code { color:#c9b6ff; } pre { white-space:pre-wrap; color:var(--muted); }
+  </style>
+</head>
+<body>
+  <main>
+    <p><code>amazon-products.csv</code> · profiled 2026-12-05 · source treated as untrusted data</p>
+    <h1>Amazon products dataset profile</h1>
+    <p class="lead">One CSV is suitable for a curated demo catalogue after filtering. It must not be copied wholesale into the app: prices are non-Tunisian, product text is often very long, and image URLs are third-party links that need per-record validation.</p>
+
+    <section class="kpis">
+      <div class="kpi"><strong>1,000</strong>parsed records</div>
+      <div class="kpi"><strong>55</strong>columns</div>
+      <div class="kpi"><strong>1,000</strong>unique ASINs</div>
+      <div class="kpi"><strong>995</strong>non-empty image URLs</div>
+      <div class="kpi"><strong>996</strong>parseable prices</div>
+      <div class="kpi"><strong class="warn">1</strong>failed image in a 20-link live sample</div>
+    </section>
+
+    <h2>Format and schema</h2>
+    <table>
+      <tr><th>Property</th><th>Observed value</th></tr>
+      <tr><td>Delimiter / quoting</td><td>Comma-delimited CSV with quoted fields and embedded newlines</td></tr>
+      <tr><td>Encoding / line endings</td><td>No BOM; UTF-8-compatible text; LF line endings</td></tr>
+      <tr><td>Required source fields for the seed</td><td><code>asin</code>, <code>title</code>, <code>image_url</code>, <code>final_price</code>, <code>currency</code>, <code>categories</code></td></tr>
+      <tr><td>Identifier</td><td><code>asin</code>; 1,000 distinct values and no duplicates in this delivery</td></tr>
+      <tr><td>Image hosts</td><td>927 <code>m.media-amazon.com</code>; 68 <code>images-na.ssl-images-amazon.com</code></td></tr>
+    </table>
+
+    <h2>Quality findings</h2>
+    <table>
+      <tr><th>Finding</th><th>Rows affected</th><th>Seed decision</th></tr>
+      <tr><td>Missing <code>image_url</code></td><td>5</td><td>Exclude</td></tr>
+      <tr><td>Non-parseable/missing final price</td><td>4</td><td>Exclude</td></tr>
+      <tr><td>Titles over 120 characters</td><td>500</td><td>Trim safely for the listing title; retain no more than 120 characters</td></tr>
+      <tr><td>Descriptions over 1,000 characters</td><td>449</td><td>Do not seed raw descriptions; generate a short, neutral listing description</td></tr>
+      <tr><td>Source currencies</td><td>967 USD, 31 INR, 2 GBP</td><td>Do not present source prices as TND; create clearly labelled demo TND prices</td></tr>
+      <tr><td>Live image probe</td><td>19/20 successful HEAD responses; one request error</td><td>Require HTTP 200 and <code>image/*</code> for every selected record</td></tr>
+    </table>
+
+    <h2>Category availability</h2>
+    <p>Largest source groups: Clothing, Shoes &amp; Jewelry (216), Home &amp; Kitchen (150), Tools &amp; Home Improvement (112), Sports &amp; Outdoors (78), Electronics (75), Automotive (56), and Office Products (45). There is no reliable books/textbooks set, so the import must not fabricate that category.</p>
+
+    <h2>Privacy and attribution boundary</h2>
+    <p>No source seller identity, customer review text, seller ID, delivery promise, or Amazon URL should be shown in 9ach. Demo publishers, comments, prices, dates, and engagement must be fictional and marked internally as seed data. The seed keeps only an ASIN-derived seed key, a transformed product title, a mapped category, and a verified image URL.</p>
+
+    <h2>Input for the seed contract</h2>
+    <pre>Selection size: 180 listings (only records with a successful image validation)
+Source key: ASIN (stored only as a seed key, not displayed)
+Image: remote HTTPS URL; require 200 response and image/* content type
+Prices: generated Tunisian-dinar demo prices; never convert or claim Amazon prices
+Publishers: fictional Tunisian student profiles; no source seller data reused
+Interactions: synthetic marketplace reviews/comments, never copied source reviews
+Auth test user: created separately in Firebase Auth; credentials never committed
+Firestore: seed through a privileged local admin process, never from the Flutter client</pre>
+  </main>
+</body>
+</html>

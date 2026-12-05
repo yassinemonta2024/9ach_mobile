@@ -31,8 +31,52 @@
 
   <title>nineach</title>
   <link rel="manifest" href="manifest.json">
+  <style>
+    html,
+    body {
+      background: #ffffff;
+      margin: 0;
+      min-height: 100%;
+    }
+
+    #nineach-bootstrap-brand {
+      align-items: center;
+      display: flex;
+      inset: 0;
+      justify-content: center;
+      pointer-events: none;
+      position: fixed;
+    }
+
+    #nineach-bootstrap-brand img {
+      animation: nineach-brand-arrival 420ms cubic-bezier(0.16, 1, 0.3, 1) both;
+      height: auto;
+      max-width: 370px;
+      width: min(72vw, 370px);
+    }
+
+    @keyframes nineach-brand-arrival {
+      from {
+        opacity: 0;
+        transform: scale(0.94);
+      }
+      to {
+        opacity: 1;
+        transform: scale(1);
+      }
+    }
+
+    @media (prefers-reduced-motion: reduce) {
+      #nineach-bootstrap-brand img {
+        animation: none;
+      }
+    }
+  </style>
 </head>
 <body>
+  <div id="nineach-bootstrap-brand" aria-label="9ach! student marketplace">
+    <img src="nineach-logo.png" alt="9ach! student marketplace">
+  </div>
   <!--
     You can customize the "flutter_bootstrap.js" script.
     This is useful to provide a custom configuration to the Flutter loader

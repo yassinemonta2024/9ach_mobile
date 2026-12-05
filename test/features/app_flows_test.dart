@@ -3,9 +3,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 
 import 'package:nineach/app.dart';
+import 'package:nineach/core/auth/auth_repository.dart';
 import 'package:nineach/core/theme/app_theme.dart';
 import 'package:nineach/data/mock_marketplace_repository.dart';
 import 'package:nineach/features/auth/login_screen.dart';
+import 'package:nineach/features/auth/register_screen.dart';
 import 'package:nineach/features/messages/chat_screen.dart';
 import 'package:nineach/features/messages/messages_screen.dart';
 import 'package:nineach/features/search/search_screen.dart';
@@ -39,23 +41,50 @@ void main() {
       await tester.pumpAndSettle();
 
       expect(
-        find.text('TROUVE LES\nMEILLEURES\nAFFAIRES PRES\nDE TOI'),
+        find.text('TROUVE LES\nMEILLEURES\nAFFAIRES PRÈS\nDE TOI'),
         findsOneWidget,
       );
       await tester.tap(find.text('COMMENCER'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Bon retour 👋'), findsOneWidget);
+      expect(find.bySemanticsLabel('Bon retour 👋'), findsOneWidget);
     });
 
-    testWidgets('login works without credentials (demo mode)', (tester) async {
+    testWidgets('login authenticates with the supplied Firebase credentials', (tester) async {
       _phoneSize(tester);
-      await tester.pumpWidget(_wrap(const LoginScreen()));
+      final auth = _FakeAuthRepository();
+      await tester.pumpWidget(_wrap(LoginScreen(authRepository: auth)));
       await tester.pumpAndSettle();
 
+      await tester.enterText(find.byType(TextFormField).at(0), 'demo@nineach.test');
+      await tester.enterText(find.byType(TextFormField).at(1), 'mot-de-passe-test');
       await tester.tap(find.text('Se connecter'));
       await tester.pumpAndSettle();
 
+      expect(auth.signedInWith, ('demo@nineach.test', 'mot-de-passe-test'));
+      expect(find.text('Que cherches-tu ?'), findsOneWidget);
+    });
+
+    testWidgets('registration persists the entered Firebase profile', (tester) async {
+      _phoneSize(tester);
+      final auth = _FakeAuthRepository();
+      await tester.pumpWidget(_wrap(RegisterScreen(authRepository: auth)));
+      await tester.pumpAndSettle();
+
+      await tester.enterText(find.byType(TextFormField).at(0), 'Sana Trabelsi');
+      await tester.enterText(find.byType(TextFormField).at(1), 'sana@univ.tn');
+      await tester.enterText(find.byType(TextFormField).at(2), 'INSAT');
+      await tester.enterText(find.byType(TextFormField).at(3), 'Informatique');
+      await tester.enterText(find.byType(TextFormField).at(4), 'mot-de-passe-test');
+      await tester.tap(find.textContaining('J’accepte'));
+      final createButton = find.widgetWithText(FilledButton, 'Créer mon compte');
+      await tester.drag(find.byType(ListView).first, const Offset(0, -500));
+      await tester.pumpAndSettle();
+      await tester.tap(createButton);
+      await tester.pumpAndSettle();
+
+      expect(auth.registeredEmail, 'sana@univ.tn');
+      expect(auth.registeredProfile?.displayName, 'Sana Trabelsi');
       expect(find.text('Que cherches-tu ?'), findsOneWidget);
     });
 
@@ -85,10 +114,10 @@ void main() {
       await tester.tap(find.text('Envoyer le lien'));
       await tester.pumpAndSettle();
 
-      expect(find.text('Vérifie ta boîte mail'), findsOneWidget);
+      expect(find.bySemanticsLabel('Vérifie ta boîte mail'), findsOneWidget);
       await tester.tap(find.text('Retour à la connexion'));
       await tester.pumpAndSettle();
-      expect(find.text('Bon retour 👋'), findsOneWidget);
+      expect(find.bySemanticsLabel('Bon retour 👋'), findsOneWidget);
     });
   });
 
@@ -268,4 +297,34 @@ void main() {
     expect(find.text('PHOTOS'), findsOneWidget);
     expect(find.text('LES ESSENTIELS'), findsOneWidget);
   });
+}
+
+class _FakeAuthRepository implements AuthRepository {
+  (String, String)? signedInWith;
+  String? registeredEmail;
+  dynamic registeredProfile;
+
+  @override
+  Future<void> signIn({required String email, required String password}) async {
+    signedInWith = (email, password);
+  }
+
+  @override
+  Future<void> register({
+    required String email,
+    required String password,
+    required profile,
+  }) async {
+    registeredEmail = email;
+    registeredProfile = profile;
+  }
+
+  @override
+  Future<void> sendPasswordReset(String email) async {}
+
+  @override
+  Future<void> signOut() async {}
+
+  @override
+  Stream<bool> signedInChanges() => Stream.value(false);
 }

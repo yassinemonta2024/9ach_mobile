@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Impact — rôles et modération 9ach!</title>
+  <style>
+    :root{--bg:#071b16;--card:#0d2a23;--ink:#edf9f4;--muted:#a8c8bd;--line:#245246;--accent:#33c78d;--risk:#ffc15a}
+    *{box-sizing:border-box} body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,sans-serif}
+    main{max-width:1080px;margin:auto;padding:48px 24px 96px} h1{font-size:clamp(2rem,5vw,3.7rem);line-height:1.05;margin:0} h2{margin-top:56px} p{color:var(--muted)}
+    .kpis,.grid{display:grid;gap:14px;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));margin-top:26px}.card{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:18px}.n{font-size:2.2rem;font-weight:800;color:var(--accent)}
+    code{color:#bff4dc} table{width:100%;border-collapse:collapse;margin-top:18px}th,td{text-align:left;padding:13px;border-bottom:1px solid var(--line);vertical-align:top}th{color:var(--muted)}
+    .graph{display:grid;gap:10px;margin-top:20px}.node{padding:14px 16px;border:1px solid var(--line);border-radius:12px;background:var(--card)}.changed{border:2px solid var(--accent)}.arrow{text-align:center;color:var(--accent)}.risk{color:var(--risk)}
+  </style>
+</head>
+<body><main>
+  <h1>Impact des rôles et de la modération</h1>
+  <p>Analyse statique du dépôt, avant modification. Cible : règles Firestore, profils, annonces, offres, avis, signalements et catégories.</p>
+  <section class="kpis">
+    <div class="card"><div class="n">7</div>collections concernées</div>
+    <div class="card"><div class="n">13</div>écrans/dépôts lecteurs trouvés</div>
+    <div class="card"><div class="n">6</div>tests existants proches du domaine</div>
+    <div class="card"><div class="n risk">1</div>autorisation humaine requise</div>
+  </section>
+  <section>
+    <h2>Graphe de dépendances</h2>
+    <div class="graph">
+      <div class="node changed"><code>firestore.rules</code> — rôles, statut, écriture des annonces/offres/avis/signalements/catégories</div><div class="arrow">↓</div>
+      <div class="node"><code>users</code> + <code>publicProfiles</code> — session, profil, état de suspension</div><div class="arrow">↓</div>
+      <div class="grid"><div class="node"><code>listings</code> — feed, profil, mes annonces</div><div class="node"><code>offers</code> — activité, offres reçues</div><div class="node"><code>reviews</code> — profil</div><div class="node"><code>reports</code> + <code>categories</code> — nouveaux parcours modérateur</div></div><div class="arrow">↓</div>
+      <div class="node"><code>MarketplaceWriteRepository</code>, <code>FirebaseMarketplaceRepository</code>, <code>ProfileDataSource</code> → écrans Flutter et tests</div>
+    </div>
+  </section>
+  <section>
+    <h2>Lecteurs et vérifications trouvés</h2>
+    <table><thead><tr><th>Élément</th><th>Lecteurs confirmés</th><th>Tests / risque</th></tr></thead><tbody>
+      <tr><td><code>users</code>, <code>publicProfiles</code></td><td><code>auth_repository.dart</code>, <code>profile_screen.dart</code>, <code>profile_data.dart</code></td><td><code>user_profile_input_test.dart</code>; risque de bloquer les comptes historiques</td></tr>
+      <tr><td><code>listings</code></td><td>catalogue Firebase, création, profil, mes annonces, détail, home</td><td><code>firebase_marketplace_repository_test.dart</code>; le feed ne lit que <code>active</code></td></tr>
+      <tr><td><code>offers</code></td><td>écriture, activité, offres reçues, bannière de chat</td><td><code>app_controller_test.dart</code>; risque de double acceptation</td></tr>
+      <tr><td><code>reviews</code></td><td><code>profile_data.dart</code>, écran d’avis local</td><td>aucun test Firestore d’écriture actuel; agrégats client interdits</td></tr>
+      <tr><td><code>categories</code></td><td>seed, recherche, formulaire de publication</td><td>écriture actuellement refusée par les règles</td></tr>
+      <tr><td><code>reports</code></td><td>écran de signalement seulement</td><td>aucune collection/règle réelle actuelle</td></tr>
+    </tbody></table>
+  </section>
+  <section><h2>Ordre sûr</h2><ol><li>Définir les champs serveur et la compatibilité legacy dans les règles.</li><li>Écrire et tester l’outil d’administration sans promouvoir de compte.</li><li>Corriger les transitions vendeur/offre par transaction puis leurs écrans.</li><li>Ajouter favoris et avis persistants avec règles.</li><li>Ajouter signalement, tableau modérateur et catégories.</li><li>Tester avec l’Emulator, puis déployer les règles/indexes et vérifier à deux comptes.</li></ol></section>
+  <section><h2>Consommateurs</h2><p>Aucun journal de requêtes utilisateur n’est présent dans le dépôt. Les consommateurs ci-dessus sont ceux prouvés par les imports et requêtes source ; aucun lecteur supplémentaire n’est supposé.</p></section>
+</main></body></html>
