@@ -1,7 +1,30 @@
 # 9ach!
 
-9ach! is a local student marketplace built with Flutter. It uses in-memory
-sample data, so no API, database, or account is required to run the demo.
+9ach! is a student marketplace built with Flutter. Firebase powers the
+authenticated marketplace flows; the app also has local fallbacks for isolated
+widget tests and previews.
+
+## Team test access
+
+The Firebase project is `nineach-dev` and the Cloud Firestore database used by
+the app is `nineeach26`.
+
+| Purpose | Test identity |
+| --- | --- |
+| Admin / moderation | `admin@9ach.com` |
+| Demo buyer | `demo@nineach.test` |
+
+Passwords, Firebase Admin service-account files, API keys, and other secrets
+are deliberately **not** stored in this public repository. Request the current
+test credentials from the project owner through the team's password manager or
+an encrypted private channel. Do not paste them into GitHub, issues, pull
+requests, or screenshots.
+
+Before running Firebase-backed flows, request access to the Firebase project
+and generate or obtain the local Firebase configuration files. They are ignored
+by Git to prevent another credential leak. See the full
+[team access guide](docs/TEAM_ACCESS.md) for the complete test-account list and
+safe access procedure.
 
 ## Run and verify
 
