@@ -6,7 +6,7 @@ import 'package:nineach/core/theme/app_theme.dart';
 import 'package:nineach/core/utils/formatters.dart';
 import 'package:nineach/features/listing/listing_detail_screen.dart';
 import 'package:nineach/features/profile/widgets/profile_ui.dart';
-import 'package:nineach/models/marketplace_models.dart';
+import 'package:nineach/models/models.dart';
 import 'package:nineach/shared/widgets/press_scale.dart';
 import 'package:nineach/state/app_controller.dart';
 
@@ -149,7 +149,6 @@ class ProfileListingCard extends StatelessWidget {
             child: InkWell(
               borderRadius: BorderRadius.circular(16),
               onTap: () {
-                app.recordListingView(listing.id);
                 go(context, ListingDetailScreen(item: listing));
               },
               child: Padding(

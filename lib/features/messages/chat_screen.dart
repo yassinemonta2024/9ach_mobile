@@ -10,7 +10,7 @@ import 'package:nineach/features/messages/widgets/chat_listing_banner.dart';
 import 'package:nineach/features/messages/firebase_chat_screen.dart';
 import 'package:nineach/features/messages/widgets/message_bubble.dart';
 import 'package:nineach/features/profile/profile_screen.dart';
-import 'package:nineach/models/marketplace_models.dart';
+import 'package:nineach/models/models.dart';
 import 'package:nineach/shared/widgets/avatar.dart';
 import 'package:nineach/shared/widgets/fade_slide_in.dart';
 import 'package:nineach/shared/widgets/square_icon_button.dart';
@@ -86,7 +86,6 @@ class _LegacyChatScreenState extends State<LegacyChatScreen> {
     final listing = app.listingById(widget.item.id) ?? widget.item;
     final person = _conversation.person;
     final messages = app.messagesIn(_conversation.id);
-    final offers = app.offers.where((o) => o.listingId == listing.id).toList();
     final mine = listing.seller.id == app.currentUserId;
 
     return Scaffold(
@@ -94,11 +93,7 @@ class _LegacyChatScreenState extends State<LegacyChatScreen> {
       appBar: _ChatHeader(person: person),
       body: Column(
         children: [
-          ChatListingBanner(
-            listing: listing,
-            offer: offers.isEmpty ? null : offers.last,
-            mine: mine,
-          ),
+          ChatListingBanner(listing: listing, mine: mine),
           Expanded(
             child: GestureDetector(
               onTap: _focus.unfocus,

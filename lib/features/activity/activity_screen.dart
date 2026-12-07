@@ -2,7 +2,6 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
-import 'package:nineach/core/auth/account_access.dart';
 import 'package:nineach/core/firebase/firebase_services.dart';
 import 'package:nineach/core/navigation/app_navigation.dart';
 import 'package:nineach/core/theme/app_theme.dart';
@@ -10,6 +9,7 @@ import 'package:nineach/features/profile/incoming_offers_screen.dart';
 import 'package:nineach/features/profile/my_listings_screen.dart';
 import 'package:nineach/features/moderation/moderation_screen.dart';
 import 'package:nineach/features/reviews/review_screen.dart';
+import 'package:nineach/models/models.dart';
 
 /// First-class marketplace activity: offers sent, offers received and a
 /// direct route to all of the signed-in user's listings.
@@ -64,48 +64,6 @@ User? _currentUser() {
     return FirebaseAuth.instance.currentUser;
   } catch (_) {
     return null;
-  }
-}
-
-class ActivityOffer {
-  const ActivityOffer({
-    required this.id,
-    required this.listingId,
-    required this.listingTitle,
-    required this.sellerId,
-    required this.sellerName,
-    required this.amount,
-    required this.status,
-    required this.createdAt,
-    required this.received,
-  });
-
-  final String id;
-  final String listingId;
-  final String listingTitle;
-  final String sellerId;
-  final String sellerName;
-  final double amount;
-  final String status;
-  final DateTime createdAt;
-  final bool received;
-
-  factory ActivityOffer.fromFirestore(
-    DocumentSnapshot<Map<String, dynamic>> document,
-    String currentUserId,
-  ) {
-    final data = document.data()!;
-    return ActivityOffer(
-      id: document.id,
-      listingId: data['listingId'] as String? ?? '',
-      listingTitle: data['listingTitle'] as String? ?? 'Annonce',
-      sellerId: data['sellerId'] as String? ?? '',
-      sellerName: data['sellerName'] as String? ?? 'Vendeur 9ach',
-      amount: (data['amount'] as num?)?.toDouble() ?? 0,
-      status: data['status'] as String? ?? 'pending',
-      createdAt: (data['createdAt'] as Timestamp?)?.toDate() ?? DateTime(0),
-      received: data['sellerId'] == currentUserId,
-    );
   }
 }
 

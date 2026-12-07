@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import 'package:nineach/core/auth/auth_repository.dart';
+import 'package:nineach/data/auth.dart';
 import 'package:nineach/core/theme/app_theme.dart';
 import 'package:nineach/shared/widgets/action_feedback.dart';
 
@@ -18,7 +18,7 @@ class _SuspendedAccountScreenState extends State<SuspendedAccountScreen> {
   Future<void> _signOut() async {
     setState(() => _signingOut = true);
     try {
-      await FirebaseAuthRepository().signOut();
+      await signOut();
     } on AuthException catch (error) {
       if (!mounted) return;
       showActionFeedback(

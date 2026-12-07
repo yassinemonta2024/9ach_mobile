@@ -4,7 +4,7 @@ import 'package:provider/provider.dart';
 import 'package:nineach/core/navigation/app_navigation.dart';
 import 'package:nineach/core/theme/app_theme.dart';
 import 'package:nineach/features/listing/listing_detail_screen.dart';
-import 'package:nineach/models/marketplace_models.dart';
+import 'package:nineach/models/models.dart';
 import 'package:nineach/shared/widgets/price_text.dart';
 import 'package:nineach/state/app_controller.dart';
 
@@ -58,7 +58,6 @@ class ListingCard extends StatelessWidget {
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: () {
-        context.read<AppController>().recordListingView(item.id);
         go(context, ListingDetailScreen(item: item));
       },
       child: Column(

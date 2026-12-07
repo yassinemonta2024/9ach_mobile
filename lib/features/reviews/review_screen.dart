@@ -1,41 +1,34 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
 
-import 'package:nineach/core/auth/auth_repository.dart';
-import 'package:nineach/data/review_repository.dart';
-import 'package:nineach/models/marketplace_models.dart';
+import 'package:nineach/data/auth.dart';
+import 'package:nineach/core/utils/validators.dart';
+import 'package:nineach/data/reviews.dart';
 import 'package:nineach/shared/widgets/action_feedback.dart';
-import 'package:nineach/state/app_controller.dart';
 
-/// Review form. The regular constructor preserves the in-memory preview flow;
-/// [ReviewScreen.forTransaction] is the Firebase-backed production flow.
+/// Review form for a completed sale, saved in Firestore.
 class ReviewScreen extends StatefulWidget {
-  const ReviewScreen({super.key, this.listing, this.transaction})
-    : assert(listing != null || transaction != null);
-
   ReviewScreen.forTransaction({
     super.key,
     required String listingId,
     required String sellerId,
     required String sellerName,
     required String offerId,
-  }) : listing = null,
-       transaction = ReviewTransaction(
+  }) : transaction = ReviewTransaction(
          listingId: listingId,
          sellerId: sellerId,
          sellerName: sellerName,
          offerId: offerId,
        );
 
-  final Listing? listing;
-  final ReviewTransaction? transaction;
+  final ReviewTransaction transaction;
 
   @override
   State<ReviewScreen> createState() => _ReviewScreenState();
 }
 
 class _ReviewScreenState extends State<ReviewScreen> {
+  final _formKey = GlobalKey<FormState>();
   var rating = 5;
   final comment = TextEditingController();
 
@@ -47,75 +40,68 @@ class _ReviewScreenState extends State<ReviewScreen> {
 
   @override
   Widget build(BuildContext context) {
-    final sellerName =
-        widget.transaction?.sellerName ?? widget.listing!.seller.name;
+    final sellerName = widget.transaction.sellerName;
     return Scaffold(
       appBar: AppBar(title: const Text('Laisser un avis')),
-      body: Padding(
-        padding: const EdgeInsets.all(24),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(
-              'Comment s’est passé le retrait avec $sellerName ?',
-              style: Theme.of(context).textTheme.titleLarge
-                  ?.copyWith(fontWeight: FontWeight.w900),
-            ),
-            const SizedBox(height: 16),
-            SegmentedButton<int>(
-              segments: List.generate(
-                5,
-                (index) => ButtonSegment(
-                  value: index + 1,
-                  label: Text('${index + 1} ★'),
+      body: Form(
+        key: _formKey,
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'Comment s’est passé le retrait avec $sellerName ?',
+                style: Theme.of(context).textTheme.titleLarge
+                    ?.copyWith(fontWeight: FontWeight.w900),
+              ),
+              const SizedBox(height: 16),
+              SegmentedButton<int>(
+                segments: List.generate(
+                  5,
+                  (index) => ButtonSegment(
+                    value: index + 1,
+                    label: Text('${index + 1} ★'),
+                  ),
+                ),
+                selected: {rating},
+                onSelectionChanged: (value) =>
+                    setState(() => rating = value.single),
+              ),
+              const SizedBox(height: 16),
+              TextFormField(
+                controller: comment,
+                validator: validateReviewComment,
+                maxLength: 500,
+                maxLines: 4,
+                decoration: const InputDecoration(
+                  labelText: 'Commentaire',
+                  hintText: 'Décris le retrait et l’état réel de l’article.',
                 ),
               ),
-              selected: {rating},
-              onSelectionChanged: (value) =>
-                  setState(() => rating = value.single),
-            ),
-            const SizedBox(height: 16),
-            TextField(
-              controller: comment,
-              maxLength: 500,
-              maxLines: 4,
-              decoration: const InputDecoration(
-                labelText: 'Commentaire',
-                hintText: 'Décris le retrait et l’état réel de l’article.',
+              const Spacer(),
+              FilledButton(
+                onPressed: _submit,
+                child: const Text('Publier l’avis'),
               ),
-            ),
-            const Spacer(),
-            FilledButton(
-              onPressed: _submit,
-              child: const Text('Publier l’avis'),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
   }
 
   Future<void> _submit() async {
+    if (!_formKey.currentState!.validate()) return;
     try {
       final transaction = widget.transaction;
-      if (transaction != null) {
-        await ReviewRepository().submit(
-          listingId: transaction.listingId,
-          sellerId: transaction.sellerId,
-          offerId: transaction.offerId,
-          rating: rating,
-          comment: comment.text,
-        );
-      } else {
-        final saved = context.read<AppController>().leaveReview(
-          listingId: widget.listing!.id,
-          rating: rating,
-          comment: comment.text,
-        );
-        if (!saved) {
-          throw const AuthException('Cet avis ne peut pas être publié.');
-        }
-      }
+      await submitReview(
+        listingId: transaction.listingId,
+        sellerId: transaction.sellerId,
+        offerId: transaction.offerId,
+        rating: rating,
+        comment: comment.text,
+      );
       if (!mounted) return;
       Navigator.pop(context);
       showActionFeedback(

@@ -1,6 +1,11 @@
 import 'package:flutter/material.dart';
 
 /// Pushes [page] with the app's standard transition.
+///
+/// Chapitre 4 §2.1: this is exactly
+/// `Navigator.push(context, MaterialPageRoute(builder: (_) => page))`,
+/// written once so every screen can call `go(context, Page())`.
+/// `Navigator.pop(context)` goes back, as in the course.
 Future<T?> go<T>(BuildContext context, Widget page) =>
     Navigator.push<T>(context, MaterialPageRoute(builder: (_) => page));
 

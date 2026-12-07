@@ -26,7 +26,9 @@ abstract class AppColors {
       body = Color(0xFF33433C),
       star = accent,
       // Profile redesign tokens.
-      deep = Color(0xFF043D2B),
+      deep = Color(
+        0xFF043D2B,
+      ),
       amber = Color(0xFFF6A609),
       amberSoft = Color(0xFFFFF4DC),
       danger = Color(0xFFE8505B),

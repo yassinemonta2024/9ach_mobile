@@ -5,14 +5,14 @@ import 'package:nineach/core/navigation/app_navigation.dart';
 import 'package:nineach/core/theme/app_theme.dart';
 import 'package:nineach/features/home/widgets/category_tab.dart';
 import 'package:nineach/features/notifications/notifications_screen.dart';
+import 'package:nineach/features/search/search_screen.dart';
 import 'package:nineach/shared/widgets/empty_state.dart';
 import 'package:nineach/shared/widgets/listing_masonry.dart';
 import 'package:nineach/shared/widgets/square_icon_button.dart';
 import 'package:nineach/state/app_controller.dart';
 
 class HomeScreen extends StatefulWidget {
-  const HomeScreen({super.key, required this.onSearch});
-  final VoidCallback onSearch;
+  const HomeScreen({super.key});
 
   @override
   State<HomeScreen> createState() => _HomeScreenState();
@@ -32,12 +32,13 @@ class _HomeScreenState extends State<HomeScreen> {
                   listing.category == selectedCategory),
         )
         .toList();
-    final categories = app.listings
-        .map((listing) => listing.category)
-        .where((category) => category.isNotEmpty)
-        .toSet()
-        .toList()
-      ..sort();
+    final categories =
+        app.listings
+            .map((listing) => listing.category)
+            .where((category) => category.isNotEmpty)
+            .toSet()
+            .toList()
+          ..sort();
     final unread = app.notifications.where((n) => !n.read).length;
 
     return SafeArea(
@@ -93,7 +94,7 @@ class _HomeScreenState extends State<HomeScreen> {
                   color: AppColors.field,
                   borderRadius: BorderRadius.circular(14),
                   child: InkWell(
-                    onTap: widget.onSearch,
+                    onTap: () => go(context, const SearchScreen()),
                     borderRadius: BorderRadius.circular(14),
                     child: const SizedBox(
                       height: 50,
@@ -123,7 +124,7 @@ class _HomeScreenState extends State<HomeScreen> {
                 tooltip: 'Filtres',
                 icon: Icons.tune_rounded,
                 size: 50,
-                onPressed: widget.onSearch,
+                onPressed: () => go(context, const SearchScreen()),
               ),
             ],
           ),

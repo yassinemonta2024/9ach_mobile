@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import 'package:nineach/core/auth/auth_repository.dart';
+import 'package:nineach/data/auth.dart';
 import 'package:nineach/core/navigation/app_navigation.dart';
 import 'package:nineach/core/theme/app_theme.dart';
 import 'package:nineach/features/auth/register_screen.dart';
@@ -10,9 +10,7 @@ import 'package:nineach/features/shell/marketplace_shell.dart';
 import 'package:nineach/shared/widgets/action_feedback.dart';
 
 class LoginScreen extends StatefulWidget {
-  const LoginScreen({super.key, this.authRepository});
-
-  final AuthRepository? authRepository;
+  const LoginScreen({super.key});
 
   @override
   State<LoginScreen> createState() => _LoginScreenState();
@@ -36,10 +34,7 @@ class _LoginScreenState extends State<LoginScreen> {
     FocusScope.of(context).unfocus();
     setState(() => _submitting = true);
     try {
-      await (widget.authRepository ?? FirebaseAuthRepository()).signIn(
-        email: _email.text,
-        password: _password.text,
-      );
+      await signIn(email: _email.text, password: _password.text);
       if (!mounted) return;
       goReplace(context, const MarketplaceShell());
     } on AuthException catch (error) {

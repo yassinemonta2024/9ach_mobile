@@ -2,17 +2,17 @@ import 'package:flutter/services.dart';
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
-import 'package:nineach/core/auth/auth_repository.dart';
+import 'package:nineach/data/auth.dart';
 import 'package:nineach/core/navigation/app_navigation.dart';
 import 'package:nineach/core/theme/app_theme.dart';
 import 'package:nineach/core/utils/formatters.dart';
 import 'package:nineach/features/listing/listing_detail_screen.dart';
 import 'package:nineach/features/listing/widgets/offer_sheet.dart';
-import 'package:nineach/features/messages/data/firebase_chat_repository.dart';
+import 'package:nineach/data/chat.dart';
 import 'package:nineach/features/messages/widgets/chat_composer.dart';
 import 'package:nineach/features/messages/widgets/message_bubble.dart';
 import 'package:nineach/features/profile/profile_screen.dart';
-import 'package:nineach/models/marketplace_models.dart';
+import 'package:nineach/models/models.dart';
 import 'package:nineach/shared/widgets/action_feedback.dart';
 import 'package:nineach/shared/widgets/avatar.dart';
 import 'package:nineach/shared/widgets/price_text.dart';
@@ -32,14 +32,12 @@ class FirebaseChatScreen extends StatefulWidget {
 class _FirebaseChatScreenState extends State<FirebaseChatScreen> {
   final _input = TextEditingController();
   final _focus = FocusNode();
-  late final FirebaseChatRepository _repository;
   late bool _conversationExists = widget.thread != null;
   bool _sending = false;
 
   @override
   void initState() {
     super.initState();
-    _repository = FirebaseChatRepository();
   }
 
   @override
@@ -63,7 +61,7 @@ class _FirebaseChatScreenState extends State<FirebaseChatScreen> {
     setState(() => _sending = true);
     try {
       await HapticFeedback.lightImpact();
-      await _repository.sendText(listing: widget.listing, text: text);
+      await sendChatMessage(listing: widget.listing, text: text);
       if (!mounted) return;
       _input.clear();
       setState(() => _conversationExists = true);
@@ -144,7 +142,7 @@ class _FirebaseChatScreenState extends State<FirebaseChatScreen> {
       );
     }
     final otherUser = widget.thread?.otherUser ?? widget.listing.seller;
-    final conversationId = _repository.conversationIdForListing(widget.listing);
+    final conversationId = conversationIdForListing(widget.listing);
 
     return Scaffold(
       backgroundColor: AppColors.canvas,
@@ -158,7 +156,7 @@ class _FirebaseChatScreenState extends State<FirebaseChatScreen> {
               onTap: _focus.unfocus,
               child: _conversationExists
                   ? StreamBuilder<List<FirestoreChatMessage>>(
-                      stream: _repository.watchMessages(conversationId),
+                      stream: watchMessages(conversationId),
                       builder: (context, snapshot) {
                         if (snapshot.hasError) {
                           return const _ChatError();
@@ -182,7 +180,7 @@ class _FirebaseChatScreenState extends State<FirebaseChatScreen> {
             const _SafetyNotice()
           else
             StreamBuilder<List<FirestoreChatMessage>>(
-              stream: _repository.watchMessages(conversationId),
+              stream: watchMessages(conversationId),
               builder: (_, snapshot) =>
                   (snapshot.data?.length ?? 0) < safetyNoticeMessageLimit
                   ? const _SafetyNotice()

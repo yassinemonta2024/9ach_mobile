@@ -3,14 +3,12 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import 'package:nineach/core/auth/auth_repository.dart';
+import 'package:nineach/data/auth.dart';
 import 'package:nineach/core/firebase/firebase_services.dart';
-import 'package:nineach/core/navigation/app_navigation.dart';
 import 'package:nineach/core/utils/formatters.dart';
-import 'package:nineach/data/firebase_marketplace_repository.dart';
-import 'package:nineach/data/marketplace_write_repository.dart';
+import 'package:nineach/data/listings.dart';
 import 'package:nineach/features/profile/edit_listing_screen.dart';
-import 'package:nineach/models/marketplace_models.dart';
+import 'package:nineach/models/models.dart';
 import 'package:nineach/shared/widgets/action_feedback.dart';
 import 'package:nineach/state/app_controller.dart';
 
@@ -50,7 +48,7 @@ class MyListingsScreen extends StatelessWidget {
         if (!snapshot.hasData) return const _ListingsPage(loading: true);
         final listings =
             snapshot.data!.docs
-                .map((doc) => listingFromFirestore(doc.id, doc.data()))
+                .map((doc) => Listing.fromJson({...doc.data(), 'id': doc.id}))
                 .toList()
               ..sort(
                 (a, b) => (b.publishedAt ?? DateTime(0)).compareTo(
@@ -168,7 +166,22 @@ class _ListingTile extends StatelessWidget {
     _ListingAction action,
   ) async {
     if (action == _ListingAction.edit) {
-      go(context, EditListingScreen(listing: listing));
+      // Chapitre 4 §3.3: open the page, wait for it to close, and read the
+      // value it sends back with Navigator.pop(context, true).
+      final saved = await Navigator.push<bool>(
+        context,
+        MaterialPageRoute(
+          builder: (context) => EditListingScreen(listing: listing),
+        ),
+      );
+      if (!context.mounted) return;
+      if (saved == true) {
+        showActionFeedback(
+          context,
+          message: 'Annonce mise à jour.',
+          tone: ActionFeedbackTone.success,
+        );
+      }
       return;
     }
     final label = action == _ListingAction.sold
@@ -193,11 +206,10 @@ class _ListingTile extends StatelessWidget {
     );
     if (confirmed != true || !context.mounted) return;
     try {
-      final repository = MarketplaceWriteRepository();
       if (action == _ListingAction.sold) {
-        await repository.markListingSold(listing.id);
+        await markListingSold(listing.id);
       } else {
-        await repository.deleteListing(listing.id);
+        await deleteListing(listing.id);
       }
       if (!context.mounted) return;
       showActionFeedback(
@@ -216,6 +228,6 @@ class _ListingTile extends StatelessWidget {
       );
     }
   }
-  }
+}
 
 enum _ListingAction { edit, sold, delete }

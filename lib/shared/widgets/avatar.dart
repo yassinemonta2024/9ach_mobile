@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 
 import 'package:nineach/core/theme/app_theme.dart';
-import 'package:nineach/models/marketplace_models.dart';
+import 'package:nineach/models/models.dart';
 
 class Avatar extends StatelessWidget {
   const Avatar({

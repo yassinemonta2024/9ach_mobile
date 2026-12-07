@@ -1,10 +1,10 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:nineach/data/firebase_marketplace_repository.dart';
-import 'package:nineach/models/marketplace_models.dart';
+import 'package:nineach/models/models.dart';
 
 void main() {
   test('maps a seeded Firestore listing to the existing marketplace model', () {
-    final listing = listingFromFirestore('seed-listing-B012345678', {
+    final listing = Listing.fromJson({
+      'id': 'seed-listing-B012345678',
       'title': 'Casque audio compact',
       'description': 'Article vérifié pour une remise sur campus.',
       'imageUrl': 'https://images.example.test/casque.jpg',
@@ -24,5 +24,28 @@ void main() {
     expect(listing.condition, ListingCondition.veryGood);
     expect(listing.seller.id, 'firebase-user-yasmine');
     expect(listing.seller.initials, 'YB');
+  });
+
+  test('toJson writes the fields fromJson reads back', () {
+    final original = Listing.fromJson({
+      'id': 'l1',
+      'title': 'Lampe',
+      'priceTnd': 45,
+      'category': 'Logement',
+      'condition': 'Bon état',
+      'sellerId': 'u1',
+      'sellerName': 'Hana Ben Ali',
+      'sellerField': 'Architecture',
+      'location': 'Campus',
+      'imageUrl': 'assets/images/desk_lamp.png',
+      'status': 'active',
+    });
+    final json = original.toJson();
+    expect(json['condition'], 'Bon état');
+    expect(json['status'], 'active');
+    final copy = Listing.fromJson({...json, 'id': 'l1'});
+    expect(copy.title, original.title);
+    expect(copy.price, original.price);
+    expect(copy.seller.id, 'u1');
   });
 }

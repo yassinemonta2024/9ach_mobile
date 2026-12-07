@@ -2,9 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import 'package:nineach/core/theme/app_theme.dart';
-import 'package:nineach/data/marketplace_category_repository.dart';
-import 'package:nineach/models/marketplace_models.dart';
-import 'package:nineach/services/recommendation_service.dart';
+import 'package:nineach/data/categories.dart';
+import 'package:nineach/models/models.dart';
+import 'package:nineach/services/search_service.dart';
 import 'package:nineach/shared/widgets/square_icon_button.dart';
 import 'package:nineach/shared/widgets/listing_card.dart';
 import 'package:nineach/state/app_controller.dart';
@@ -23,8 +23,7 @@ class _SearchScreenState extends State<SearchScreen> {
   bool underFifty = false;
   bool hasSearched = false;
   bool showingSaved = false;
-  final _categoryRepository = MarketplaceCategoryRepository();
-  late final _activeCategories = _categoryRepository.watchActiveCategories();
+  late final _activeCategories = watchActiveCategories();
 
   static const categoryStyles = <String, (IconData, Color)>{
     'Livres': (Icons.menu_book_rounded, Color(0xFFFBE2C6)),
@@ -70,7 +69,7 @@ class _SearchScreenState extends State<SearchScreen> {
     final app = context.watch<AppController>();
     final hasFilters = category != null || underFifty;
     final showResults = hasSearched || term.trim().isNotEmpty || hasFilters;
-    final items = MarketplaceDiscovery.search(
+    final items = MarketplaceSearch.search(
       app.listings,
       query: term,
       category: category,
@@ -147,7 +146,7 @@ class _SearchScreenState extends State<SearchScreen> {
               builder: (context, categorySnapshot) {
                 final categories =
                     categorySnapshot.data ??
-                    MarketplaceCategoryRepository.defaultCategoryNames
+                    defaultCategoryNames
                         .map(
                           (name) =>
                               MarketplaceCategory(name: name, isActive: true),
