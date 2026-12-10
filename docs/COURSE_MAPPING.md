@@ -27,7 +27,7 @@ Checked against the chapter PDFs on 2026-12-11. Line numbers are for branch `cou
 | 1.4 `onChanged` | `lib/features/auth/register_screen.dart:168` |
 | 2.3 keyboard types, 2.4 password field | `lib/features/auth/login_screen.dart:91`; `obscureText` in `auth_widgets.dart:251` |
 | 2.6 `TextEditingController` + `dispose()` | `lib/features/messages/chat_screen.dart:63` |
-| 3.2–3.5 `Form` + `TextFormField` + `validator` + `GlobalKey<FormState>` | 9 forms: login `login_screen.dart:20`, register, reset password, sell `create_listing_screen.dart:29`, edit listing, offer `make_offer_sheet.dart:18`, report, review, edit profile `edit_profile_screen.dart:17`. Shared validators: `lib/core/utils/validators.dart` |
+| 3.2–3.5 `Form` + `TextFormField` + `validator` + `GlobalKey<FormState>` | 9 forms: login `login_screen.dart:20`, register, reset password, sell `create_listing_screen.dart:33`, edit listing, offer `make_offer_sheet.dart:18`, report, review, edit profile `edit_profile_screen.dart:17`. Shared validators: `lib/core/utils/validators.dart` |
 | 4.1–4.3 `ListView`, `ListTile`, `ListView.builder` | `lib/features/messages/messages_screen.dart:40`, `university_picker_screen.dart:90` |
 | 5.3 `setState()` | `lib/features/messages/chat_screen.dart:108` (sending spinner) |
 

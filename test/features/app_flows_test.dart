@@ -192,12 +192,29 @@ void main() {
     expect(find.text('Parcourir par catégorie'), findsOneWidget);
     expect(find.text('Livres'), findsWidgets);
     expect(find.text('Tech'), findsWidgets);
-    expect(find.text('Recent'), findsOneWidget);
+    expect(find.text('Mobilité'), findsOneWidget);
 
     await tester.tap(find.text('Tech').first);
     await tester.pumpAndSettle();
 
     expect(find.text('Laptop 14 pouces + sac'), findsOneWidget);
+  });
+
+  testWidgets('keeps browse-category cards in two columns in a narrow pane', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(760, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      _wrap(const Center(child: SizedBox(width: 360, child: SearchScreen()))),
+    );
+    await tester.pumpAndSettle();
+
+    final card = find
+        .ancestor(of: find.text('Livres').last, matching: find.byType(Ink))
+        .first;
+    expect(tester.getSize(card).width, lessThanOrEqualTo(160));
   });
 
   testWidgets('shows the one-page professional listing composer', (
@@ -208,5 +225,8 @@ void main() {
     expect(find.text('NOUVELLE ANNONCE'), findsOneWidget);
     expect(find.text('PHOTOS'), findsOneWidget);
     expect(find.text('LES ESSENTIELS'), findsOneWidget);
+    await tester.tap(find.text('Modifier'));
+    await tester.pumpAndSettle();
+    expect(find.text('Importer depuis l’appareil'), findsOneWidget);
   });
 }

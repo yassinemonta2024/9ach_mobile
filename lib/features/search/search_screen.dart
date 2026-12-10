@@ -31,6 +31,12 @@ class _SearchScreenState extends State<SearchScreen> {
     'Logement': (Icons.chair_alt_rounded, Color(0xFFDDF4DE)),
     'Mode': (Icons.checkroom_rounded, Color(0xFFF4D7E7)),
     'Fournitures': (Icons.edit_note_rounded, Color(0xFFFFEAB3)),
+    'Mobilité': (Icons.directions_bike_rounded, Color(0xFFD8EBFF)),
+    'Sport & loisirs': (Icons.sports_basketball_rounded, Color(0xFFE4DEF8)),
+    'Jeux & consoles': (Icons.sports_esports_rounded, Color(0xFFDDF4EE)),
+    'Beauté & soins': (Icons.spa_rounded, Color(0xFFFBE0D5)),
+    'Maison & cuisine': (Icons.kitchen_outlined, Color(0xFFFFE7B6)),
+    'Autres': (Icons.more_horiz_rounded, Color(0xFFE7EBF0)),
   };
 
   @override
@@ -261,19 +267,25 @@ class _SearchDiscovery extends StatelessWidget {
           style: TextStyle(fontSize: 15, fontWeight: FontWeight.w700),
         ),
         const SizedBox(height: 12),
-        Wrap(
-          spacing: 12,
-          runSpacing: 12,
-          children: styles.entries
-              .map(
-                (entry) => _SearchCategoryTile(
-                  label: entry.key,
-                  icon: entry.value.$1,
-                  color: entry.value.$2,
-                  onTap: () => onCategorySelected(entry.key),
-                ),
-              )
-              .toList(),
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final tileWidth = (constraints.maxWidth - 12) / 2;
+            return Wrap(
+              spacing: 12,
+              runSpacing: 12,
+              children: styles.entries
+                  .map(
+                    (entry) => _SearchCategoryTile(
+                      width: tileWidth,
+                      label: entry.key,
+                      icon: entry.value.$1,
+                      color: entry.value.$2,
+                      onTap: () => onCategorySelected(entry.key),
+                    ),
+                  )
+                  .toList(),
+            );
+          },
         ),
         const SizedBox(height: 30),
         Row(
@@ -333,12 +345,14 @@ class _SearchDiscovery extends StatelessWidget {
 
 class _SearchCategoryTile extends StatelessWidget {
   const _SearchCategoryTile({
+    required this.width,
     required this.label,
     required this.icon,
     required this.color,
     required this.onTap,
   });
 
+  final double width;
   final String label;
   final IconData icon;
   final Color color;
@@ -346,7 +360,7 @@ class _SearchCategoryTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => SizedBox(
-    width: (MediaQuery.sizeOf(context).width - 52) / 2,
+    width: width,
     child: InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(20),

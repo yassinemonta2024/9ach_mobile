@@ -1,11 +1,15 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
+import 'dart:typed_data';
+
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 
 import 'package:nineach/core/theme/app_theme.dart';
 import 'package:nineach/core/utils/formatters.dart';
 import 'package:nineach/core/utils/validators.dart';
 import 'package:nineach/data/auth.dart';
 import 'package:nineach/data/categories.dart';
+import 'package:nineach/data/cloudinary_listing_photo_uploader.dart';
 import 'package:nineach/data/listings.dart';
 import 'package:nineach/models/models.dart';
 import 'package:nineach/shared/widgets/action_feedback.dart';
@@ -27,6 +31,8 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
 
   // Chapitre 3 §3.4: the key gives access to the Form to call validate().
   final _formKey = GlobalKey<FormState>();
+  final _imagePicker = ImagePicker();
+  final _photoUploader = CloudinaryListingPhotoUploader();
   late final _activeCategories = watchActiveCategories();
   final title = TextEditingController();
   final description = TextEditingController();
@@ -34,6 +40,8 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
   String category = 'Fournitures';
   ListingCondition condition = ListingCondition.good;
   String image = images.first;
+  Uint8List? _selectedPhotoBytes;
+  String? _selectedPhotoName;
   bool negotiable = true;
   bool _publishing = false;
 
@@ -134,6 +142,27 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
               const Text('Choisis une image pour ton annonce.'),
               const SizedBox(height: 18),
               SizedBox(
+                width: double.infinity,
+                child: FilledButton.tonalIcon(
+                  onPressed: () => _pickPhoto(sheetContext),
+                  icon: const Icon(Icons.upload_file_outlined),
+                  label: const Text('Importer depuis l’appareil'),
+                ),
+              ),
+              if (_selectedPhotoName != null) ...[
+                const SizedBox(height: 10),
+                Text(
+                  'Photo sélectionnée : $_selectedPhotoName',
+                  style: const TextStyle(color: AppColors.muted, fontSize: 12),
+                ),
+              ],
+              const SizedBox(height: 18),
+              const Text(
+                'OU CHOISIR UNE IMAGE DE DÉMONSTRATION',
+                style: TextStyle(fontSize: 11, fontWeight: FontWeight.w800),
+              ),
+              const SizedBox(height: 10),
+              SizedBox(
                 height: 96,
                 child: ListView.separated(
                   scrollDirection: Axis.horizontal,
@@ -141,7 +170,11 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
                   separatorBuilder: (_, _) => const SizedBox(width: 12),
                   itemBuilder: (_, index) => InkWell(
                     onTap: () {
-                      setState(() => image = images[index]);
+                      setState(() {
+                        image = images[index];
+                        _selectedPhotoBytes = null;
+                        _selectedPhotoName = null;
+                      });
                       Navigator.pop(sheetContext);
                     },
                     borderRadius: BorderRadius.circular(16),
@@ -171,15 +204,69 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
     );
   }
 
+  Future<void> _pickPhoto(BuildContext sheetContext) async {
+    try {
+      final pickedPhoto = await _imagePicker.pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 1600,
+        maxHeight: 1600,
+        imageQuality: 85,
+      );
+      if (pickedPhoto == null) return;
+
+      final bytes = await pickedPhoto.readAsBytes();
+      final photo = ListingPhotoUpload(
+        bytes: bytes,
+        filename: pickedPhoto.name,
+      );
+      final validationError = photo.validationError;
+      if (!mounted) return;
+      if (validationError != null) {
+        showActionFeedback(
+          context,
+          message: validationError,
+          tone: ActionFeedbackTone.error,
+        );
+        return;
+      }
+
+      setState(() {
+        _selectedPhotoBytes = bytes;
+        _selectedPhotoName = pickedPhoto.name;
+      });
+      if (sheetContext.mounted) Navigator.pop(sheetContext);
+    } on Object {
+      if (!mounted) return;
+      showActionFeedback(
+        context,
+        message:
+            'Impossible de lire cette photo. Réessaie avec une autre image.',
+        tone: ActionFeedbackTone.error,
+      );
+    }
+  }
+
   Future<void> publish() async {
     // Runs every validator; each invalid field shows its own message.
     if (!_formKey.currentState!.validate()) return;
     if (_publishing) return;
     setState(() => _publishing = true);
     try {
+      if (FirebaseAuth.instance.currentUser == null) {
+        throw const AuthException('Connecte-toi pour publier une annonce.');
+      }
       if (!await isActiveCategory(category)) {
         throw const AuthException(
           'Choisis une catégorie active pour cette annonce.',
+        );
+      }
+      var imageUrl = image;
+      if (_selectedPhotoBytes != null) {
+        imageUrl = await _photoUploader.upload(
+          ListingPhotoUpload(
+            bytes: _selectedPhotoBytes!,
+            filename: _selectedPhotoName ?? 'annonce.jpg',
+          ),
         );
       }
       await createListing(
@@ -190,7 +277,7 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
         description: description.text.trim().isEmpty
             ? 'Annonce ajoutée depuis 9ach!'
             : description.text,
-        imageUrl: image,
+        imageUrl: imageUrl,
       );
       if (!mounted) return;
       // No reload needed: the feed listens to Firestore and updates itself.
@@ -206,8 +293,17 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
         category = 'Fournitures';
         condition = ListingCondition.good;
         image = images.first;
+        _selectedPhotoBytes = null;
+        _selectedPhotoName = null;
         negotiable = true;
       });
+    } on ListingPhotoUploadException catch (error) {
+      if (!mounted) return;
+      showActionFeedback(
+        context,
+        message: error.message,
+        tone: ActionFeedbackTone.error,
+      );
     } on AuthException catch (error) {
       if (!mounted) return;
       showActionFeedback(
@@ -220,6 +316,13 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
       showActionFeedback(
         context,
         message: 'Impossible de vérifier la catégorie ou publier l’annonce.',
+        tone: ActionFeedbackTone.error,
+      );
+    } on Object {
+      if (!mounted) return;
+      showActionFeedback(
+        context,
+        message: 'Impossible de publier l’annonce. Réessaie dans un instant.',
         tone: ActionFeedbackTone.error,
       );
     } finally {
@@ -294,7 +397,12 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
                     child: Stack(
                       fit: StackFit.expand,
                       children: [
-                        Image.asset(image, fit: BoxFit.cover),
+                        _selectedPhotoBytes == null
+                            ? Image.asset(image, fit: BoxFit.cover)
+                            : Image.memory(
+                                _selectedPhotoBytes!,
+                                fit: BoxFit.cover,
+                              ),
                         Align(
                           alignment: Alignment.bottomRight,
                           child: Container(

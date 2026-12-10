@@ -15,6 +15,11 @@ const defaultCategoryNames = [
   'Mode',
   'Logement',
   'Fournitures',
+  'Mobilité',
+  'Sport & loisirs',
+  'Jeux & consoles',
+  'Beauté & soins',
+  'Maison & cuisine',
   'Autres',
 ];
 
@@ -72,6 +77,9 @@ Future<bool> isActiveCategory(String name) async {
 Future<void> createCategory(String name) async {
   final user = _requireUser();
   final normalizedName = _validateName(name);
+  if (defaultCategoryNames.contains(normalizedName)) {
+    throw const AuthException('Cette catégorie existe déjà.');
+  }
   final reference = nineachFirestore
       .collection('categories')
       .doc(normalizedName);
@@ -98,6 +106,9 @@ Future<void> renameCategory({
   final oldName = _validateName(currentName);
   final normalizedName = _validateName(newName);
   if (oldName == normalizedName) return;
+  if (defaultCategoryNames.contains(normalizedName)) {
+    throw const AuthException('Cette catégorie existe déjà.');
+  }
 
   final oldReference = nineachFirestore.collection('categories').doc(oldName);
   final newReference = nineachFirestore
