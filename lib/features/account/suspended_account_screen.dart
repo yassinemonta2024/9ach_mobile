@@ -1,8 +1,10 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import 'package:nineach/data/auth.dart';
 import 'package:nineach/core/theme/app_theme.dart';
 import 'package:nineach/shared/widgets/action_feedback.dart';
+import 'package:nineach/state/app_controller.dart';
 
 /// Deliberate, understandable state for accounts suspended by a moderator.
 class SuspendedAccountScreen extends StatefulWidget {
@@ -18,6 +20,7 @@ class _SuspendedAccountScreenState extends State<SuspendedAccountScreen> {
   Future<void> _signOut() async {
     setState(() => _signingOut = true);
     try {
+      context.read<AppController>().stopFirestoreStreams();
       await signOut();
     } on AuthException catch (error) {
       if (!mounted) return;

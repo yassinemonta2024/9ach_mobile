@@ -1,22 +1,25 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:provider/provider.dart';
 
 import 'package:nineach/app.dart';
 import 'package:nineach/core/theme/app_theme.dart';
-import 'package:nineach/data/local/mock_data.dart';
+
+import '../support/test_data.dart';
+
 import 'package:nineach/features/auth/login_screen.dart';
-import 'package:nineach/features/messages/chat_screen.dart';
+import 'package:nineach/features/auth/reset_password_screen.dart';
 import 'package:nineach/features/messages/messages_screen.dart';
 import 'package:nineach/features/search/search_screen.dart';
-import 'package:nineach/features/sell/create_listing_screen.dart';
+import 'package:nineach/features/listings/create_listing_screen.dart';
 import 'package:nineach/features/shell/marketplace_shell.dart';
 import 'package:nineach/shared/widgets/listing_card.dart';
 import 'package:nineach/state/app_controller.dart';
 
 Widget _wrap(Widget home, {AppController? controller}) =>
     ChangeNotifierProvider(
-      create: (_) => controller ?? AppController(),
+      create: (_) => controller ?? testController(),
       child: MaterialApp(theme: AppTheme.light(), home: home),
     );
 
@@ -27,6 +30,9 @@ void _phoneSize(WidgetTester tester) {
 }
 
 void main() {
+  // Settings are saved with shared_preferences: use an empty fake store.
+  setUp(() => SharedPreferences.setMockInitialValues({}));
+
   group('auth', () {
     testWidgets('onboarding leads to the login screen', (tester) async {
       _phoneSize(tester);
@@ -65,15 +71,22 @@ void main() {
       tester,
     ) async {
       _phoneSize(tester);
+      String? sentTo;
       await tester.pumpWidget(_wrap(const LoginScreen()));
       await tester.pumpAndSettle();
-
-      await tester.tap(find.text('Mot de passe oublié ?'));
+      // Open the reset screen with a fake sender instead of Firebase.
+      Navigator.of(tester.element(find.byType(LoginScreen))).push(
+        MaterialPageRoute<void>(
+          builder: (_) =>
+              ResetScreen(sendReset: (email) async => sentTo = email),
+        ),
+      );
       await tester.pumpAndSettle();
       await tester.enterText(find.byType(TextFormField), 'hana@univ.tn');
       await tester.tap(find.text('Envoyer le lien'));
       await tester.pumpAndSettle();
 
+      expect(sentTo, 'hana@univ.tn');
       expect(find.bySemanticsLabel('Vérifie ta boîte mail'), findsOneWidget);
       await tester.tap(find.text('Retour à la connexion'));
       await tester.pumpAndSettle();
@@ -105,7 +118,7 @@ void main() {
           body: SizedBox(
             width: 220,
             height: 360,
-            child: ListingCard(item: MockData.listings.first),
+            child: ListingCard(item: TestData.listings.first),
           ),
         ),
       ),
@@ -133,8 +146,8 @@ void main() {
     await tester.tap(find.text('Hana Ben Ali'));
     await tester.pumpAndSettle();
 
-    expect(find.text('À propos'), findsOneWidget);
     expect(find.text('Annonces'), findsOneWidget);
+    expect(find.text('Avis'), findsOneWidget);
   });
 
   testWidgets('switching tabs animates and keeps the selected tab', (
@@ -159,77 +172,16 @@ void main() {
     expect(fade.opacity.value, inExclusiveRange(0, 1));
     await tester.pumpAndSettle();
 
-    expect(find.text('Hana Ben Ali'), findsOneWidget);
+    expect(find.text('Connecte-toi'), findsOneWidget);
   });
 
-  group('messaging', () {
-    testWidgets('conversation list shows last message and unread count', (
-      tester,
-    ) async {
-      await tester.pumpWidget(_wrap(const MessagesScreen()));
-      await tester.pumpAndSettle();
+  testWidgets('messages ask to log in when nobody is connected', (
+    tester,
+  ) async {
+    await tester.pumpWidget(_wrap(const MessagesScreen()));
+    await tester.pumpAndSettle();
 
-      expect(find.text('Hana Ben Ali'), findsOneWidget);
-      expect(find.text('Les piles sont neuves 🙂'), findsOneWidget);
-      expect(find.text('2'), findsOneWidget);
-      expect(
-        find.text('Oui, avec le sac. On se retrouve devant la bibliothèque ?'),
-        findsOneWidget,
-      );
-    });
-
-    testWidgets('chat shows both sides and sends a message', (tester) async {
-      _phoneSize(tester);
-      final controller = AppController();
-      await tester.pumpWidget(
-        _wrap(
-          ChatScreen(item: MockData.listings.first),
-          controller: controller,
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      expect(
-        find.text(
-          'Bonjour Hana ! La calculatrice est-elle toujours disponible ?',
-        ),
-        findsOneWidget,
-      );
-      expect(find.text('Les piles sont neuves 🙂'), findsOneWidget);
-      expect(find.text('Aujourd’hui'), findsOneWidget);
-      // Opening the chat marks the seller's messages as read.
-      expect(controller.unreadIn('calc'), 0);
-      // The laptop thread is not mixed into this one.
-      expect(find.text('Le chargeur est inclus ?'), findsNothing);
-
-      await tester.enterText(find.byType(TextField), 'Je passe à 14h');
-      await tester.pump();
-      await tester.tap(find.bySemanticsLabel('Envoyer'));
-      await tester.pumpAndSettle();
-
-      expect(find.text('Je passe à 14h'), findsOneWidget);
-      expect(controller.lastMessageIn('calc')!.text, 'Je passe à 14h');
-      expect(controller.lastMessageIn('laptop')!.text, isNot('Je passe à 14h'));
-    });
-
-    testWidgets('quick reply sends immediately', (tester) async {
-      _phoneSize(tester);
-      final controller = AppController();
-      await tester.pumpWidget(
-        _wrap(
-          ChatScreen(item: MockData.listings[2]),
-          controller: controller,
-        ),
-      );
-      await tester.pumpAndSettle();
-
-      expect(find.text('Écris à Hana'), findsOneWidget);
-      await tester.tap(find.text('Toujours disponible ?'));
-      await tester.pumpAndSettle();
-
-      expect(controller.lastMessageIn('lamp')!.text, 'Toujours disponible ?');
-      expect(find.text('Écris à Hana'), findsNothing);
-    });
+    expect(find.text('Connecte-toi'), findsOneWidget);
   });
 
   testWidgets('shows category-first search before displaying results', (

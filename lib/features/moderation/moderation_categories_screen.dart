@@ -1,12 +1,13 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import 'package:nineach/data/auth.dart';
-import 'package:nineach/core/firebase/firebase_services.dart';
 import 'package:nineach/data/categories.dart';
 import 'package:nineach/shared/widgets/action_feedback.dart';
 import 'package:nineach/models/models.dart';
+import 'package:nineach/state/app_controller.dart';
 
 class ModerationCategoriesScreen extends StatefulWidget {
   const ModerationCategoriesScreen({super.key});
@@ -105,30 +106,12 @@ class _ModerationCategoriesScreenState
 
   @override
   Widget build(BuildContext context) {
-    final user = FirebaseAuth.instance.currentUser;
-    if (user == null) return const _CategoriesAccessDenied();
-    return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
-      stream: nineachFirestore.collection('users').doc(user.uid).snapshots(),
-      builder: (context, accessSnapshot) {
-        if (accessSnapshot.hasError) {
-          return const Scaffold(
-            body: Center(
-              child: Text('Impossible de vérifier les droits de modération.'),
-            ),
-          );
-        }
-        if (!accessSnapshot.hasData) {
-          return const Scaffold(
-            body: Center(child: CircularProgressIndicator()),
-          );
-        }
-        if (!AccountAccess.fromFirestore(accessSnapshot.data?.data())
-            .isModerator) {
-          return const _CategoriesAccessDenied();
-        }
-        return _buildManager(context);
-      },
-    );
+    final app = context.watch<AppController>();
+    if (!app.accessLoaded) {
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    }
+    if (!app.access.isModerator) return const _CategoriesAccessDenied();
+    return _buildManager(context);
   }
 
   Widget _buildManager(BuildContext context) => Scaffold(

@@ -3,12 +3,12 @@ import 'package:provider/provider.dart';
 
 import 'package:nineach/core/navigation/app_navigation.dart';
 import 'package:nineach/core/theme/app_theme.dart';
-import 'package:nineach/data/local/mock_data.dart';
+import 'package:nineach/data/profile.dart';
 import 'package:nineach/features/messages/chat_screen.dart';
 import 'package:nineach/features/profile/profile_screen.dart';
 import 'package:nineach/models/models.dart';
 import 'package:nineach/shared/widgets/avatar.dart';
-import 'package:nineach/shared/widgets/green_action_button.dart';
+import 'package:nineach/shared/widgets/primary_action_button.dart';
 import 'package:nineach/shared/widgets/square_icon_button.dart';
 import 'package:nineach/state/app_controller.dart';
 
@@ -35,22 +35,43 @@ Future<void> showSellerCard(BuildContext context, Listing listing) =>
       },
     );
 
-class SellerCard extends StatelessWidget {
+class SellerCard extends StatefulWidget {
   const SellerCard({super.key, required this.listing});
   final Listing listing;
 
   @override
-  Widget build(BuildContext context) {
+  State<SellerCard> createState() => _SellerCardState();
+}
+
+class _SellerCardState extends State<SellerCard> {
+  /// The seller's real public profile (school, field, rating…).
+  /// Null without Firebase (widget tests): the listing data is used.
+  late final Stream<Map<String, dynamic>?>? _profile =
+      currentFirebaseUserOrNull() == null
+      ? null
+      : watchPublicProfile(widget.listing.seller.id);
+
+  @override
+  Widget build(BuildContext context) => StreamBuilder<Map<String, dynamic>?>(
+    stream: _profile,
+    builder: (context, snapshot) => _card(
+      context,
+      mergePublicProfile(widget.listing.seller, snapshot.data),
+      profileDetailsFrom(snapshot.data).bio,
+    ),
+  );
+
+  Widget _card(BuildContext context, UserProfile seller, String? bio) {
+    final listing = widget.listing;
     final app = context.watch<AppController>();
-    final seller = listing.seller;
     final ads = app.listings
         .where((l) => l.seller.id == seller.id && l.isAvailable)
         .length;
-    final mine = seller.id == MockData.me.id;
+    final mine = seller.id == app.currentUserId;
 
     void openChat() {
       Navigator.pop(context);
-      go(context, ChatScreen(item: listing));
+      go(context, ChatScreen(listing: listing));
     }
 
     return Center(
@@ -75,7 +96,7 @@ class SellerCard extends StatelessWidget {
                     color: AppColors.muted,
                   ),
                 ),
-                Center(child: Avatar(user: seller, size: 84, online: true)),
+                Center(child: Avatar(user: seller, size: 84)),
                 const SizedBox(height: 14),
                 Text(
                   seller.name,
@@ -87,7 +108,11 @@ class SellerCard extends StatelessWidget {
                 ),
                 const SizedBox(height: 4),
                 Text(
-                  '${seller.location} · ${seller.school}',
+                  [
+                    seller.field,
+                    seller.school,
+                    seller.location,
+                  ].where((text) => text.isNotEmpty).join(' · '),
                   textAlign: TextAlign.center,
                   style: const TextStyle(color: AppColors.muted, fontSize: 12),
                 ),
@@ -98,7 +123,7 @@ class SellerCard extends StatelessWidget {
                     children: [
                       SizedBox(
                         width: 120,
-                        child: GreenActionButton(
+                        child: PrimaryActionButton(
                           label: 'Contacter',
                           height: 44,
                           onPressed: openChat,
@@ -126,34 +151,25 @@ class SellerCard extends StatelessWidget {
                       ),
                     ],
                   ),
-                const SizedBox(height: 22),
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 22),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        'À propos',
-                        style: TextStyle(fontWeight: FontWeight.w700),
+                if (bio != null)
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(22, 22, 22, 0),
+                    child: Text(
+                      bio,
+                      style: const TextStyle(
+                        color: AppColors.body,
+                        height: 1.5,
+                        fontSize: 13,
                       ),
-                      const SizedBox(height: 8),
-                      Text(
-                        'Étudiant·e en ${seller.field} à ${seller.school}. '
-                        'Remise en main propre sur le campus de ${seller.location}.',
-                        style: const TextStyle(
-                          color: AppColors.body,
-                          height: 1.5,
-                          fontSize: 13,
-                        ),
-                      ),
-                    ],
+                    ),
                   ),
-                ),
                 const SizedBox(height: 14),
                 _SellerRow(label: 'Annonces', value: '$ads'),
                 _SellerRow(
                   label: 'Avis',
-                  value: '${seller.rating} ★ · ${seller.reviewCount} avis',
+                  value: seller.reviewCount == 0
+                      ? 'Pas encore d’avis'
+                      : '${frenchRating(seller.rating)} ★ · ${seller.reviewCount} avis',
                 ),
                 const SizedBox(height: 8),
               ],

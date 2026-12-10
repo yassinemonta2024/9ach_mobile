@@ -1,43 +1,36 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
 
 import 'package:nineach/data/auth.dart';
-import 'package:nineach/core/firebase/firebase_services.dart';
 import 'package:nineach/core/utils/formatters.dart';
 import 'package:nineach/data/listings.dart';
-import 'package:nineach/features/profile/edit_listing_screen.dart';
+import 'package:nineach/data/profile.dart';
+import 'package:nineach/features/listings/edit_listing_screen.dart';
 import 'package:nineach/models/models.dart';
 import 'package:nineach/shared/widgets/action_feedback.dart';
-import 'package:nineach/state/app_controller.dart';
 
-class MyListingsScreen extends StatelessWidget {
+/// All my listings (active, reserved, sold, drafts), live from Firestore.
+class MyListingsScreen extends StatefulWidget {
   const MyListingsScreen({super.key});
 
   @override
-  Widget build(BuildContext context) {
-    final user = _currentUser();
-    if (user == null) {
-      // Kept for local/widget-test previews, where Firebase is not started.
-      return _ListingsPage(
-        listings: context
-            .watch<AppController>()
-            .listings
-            .where(
-              (listing) =>
-                  listing.seller.id ==
-                  context.read<AppController>().currentUserId,
-            )
-            .toList(),
-      );
-    }
+  State<MyListingsScreen> createState() => _MyListingsScreenState();
+}
 
-    return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-      stream: nineachFirestore
-          .collection('listings')
-          .where('sellerId', isEqualTo: user.uid)
-          .snapshots(),
+class _MyListingsScreenState extends State<MyListingsScreen> {
+  final _user = currentFirebaseUserOrNull();
+
+  // Created once, not at every rebuild (Chapitre 5 §7.5).
+  late final Stream<List<Listing>>? _listings = _user == null
+      ? null
+      : watchSellerListings(_user.uid);
+
+  @override
+  Widget build(BuildContext context) {
+    if (_listings == null) {
+      return const _ListingsPage(error: 'Connecte-toi pour voir tes annonces.');
+    }
+    return StreamBuilder<List<Listing>>(
+      stream: _listings,
       builder: (context, snapshot) {
         if (snapshot.hasError) {
           return const _ListingsPage(
@@ -46,26 +39,9 @@ class MyListingsScreen extends StatelessWidget {
           );
         }
         if (!snapshot.hasData) return const _ListingsPage(loading: true);
-        final listings =
-            snapshot.data!.docs
-                .map((doc) => Listing.fromJson({...doc.data(), 'id': doc.id}))
-                .toList()
-              ..sort(
-                (a, b) => (b.publishedAt ?? DateTime(0)).compareTo(
-                  a.publishedAt ?? DateTime(0),
-                ),
-              );
-        return _ListingsPage(listings: listings);
+        return _ListingsPage(listings: snapshot.data!);
       },
     );
-  }
-}
-
-User? _currentUser() {
-  try {
-    return FirebaseAuth.instance.currentUser;
-  } catch (_) {
-    return null;
   }
 }
 

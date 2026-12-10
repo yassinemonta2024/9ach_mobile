@@ -39,7 +39,7 @@ class _HomeScreenState extends State<HomeScreen> {
             .toSet()
             .toList()
           ..sort();
-    final unread = app.notifications.where((n) => !n.read).length;
+    final unread = app.unreadNotifications;
 
     return SafeArea(
       bottom: false,

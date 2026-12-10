@@ -4,14 +4,14 @@ import 'package:provider/provider.dart';
 import 'package:nineach/core/navigation/app_navigation.dart';
 import 'package:nineach/core/theme/app_theme.dart';
 import 'package:nineach/core/utils/formatters.dart';
-import 'package:nineach/features/listing/widgets/offer_sheet.dart';
-import 'package:nineach/features/listing/widgets/seller_card.dart';
+import 'package:nineach/features/offers/make_offer_sheet.dart';
+import 'package:nineach/features/listings/widgets/seller_card.dart';
 import 'package:nineach/features/messages/chat_screen.dart';
-import 'package:nineach/features/report/report_screen.dart';
+import 'package:nineach/features/reports/report_screen.dart';
 import 'package:nineach/models/models.dart';
 import 'package:nineach/shared/widgets/avatar.dart';
 import 'package:nineach/shared/widgets/fade_slide_in.dart';
-import 'package:nineach/shared/widgets/green_action_button.dart';
+import 'package:nineach/shared/widgets/primary_action_button.dart';
 import 'package:nineach/shared/widgets/price_text.dart';
 import 'package:nineach/shared/widgets/square_icon_button.dart';
 import 'package:nineach/shared/widgets/star_rating.dart';
@@ -174,7 +174,7 @@ class ListingDetailScreen extends StatelessWidget {
                         borderRadius: BorderRadius.circular(12),
                         child: Row(
                           children: [
-                            Avatar(user: listing.seller, online: true),
+                            Avatar(user: listing.seller),
                             const SizedBox(width: 12),
                             Expanded(
                               child: Column(
@@ -363,7 +363,7 @@ class _DetailActionBar extends StatelessWidget {
         child: Row(
           children: [
             Expanded(
-              child: GreenActionButton(
+              child: PrimaryActionButton(
                 label: mine
                     ? 'Mon article'
                     : listing.isAvailable
@@ -374,7 +374,7 @@ class _DetailActionBar extends StatelessWidget {
                     ? () => showModalBottomSheet(
                         context: context,
                         isScrollControlled: true,
-                        builder: (_) => OfferSheet(listing: listing),
+                        builder: (_) => MakeOfferSheet(listing: listing),
                       )
                     : null,
               ),
@@ -387,7 +387,7 @@ class _DetailActionBar extends StatelessWidget {
                 size: 56,
                 background: AppColors.accentSoft,
                 foreground: AppColors.accentDark,
-                onPressed: () => go(context, ChatScreen(item: listing)),
+                onPressed: () => go(context, ChatScreen(listing: listing)),
               ),
             ],
           ],

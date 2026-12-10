@@ -2,14 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:provider/provider.dart';
 
-import 'package:nineach/models/models.dart';
-import 'package:nineach/core/firebase/firebase_services.dart';
 import 'package:nineach/features/account/suspended_account_screen.dart';
 import 'package:nineach/features/activity/activity_screen.dart';
 import 'package:nineach/features/home/home_screen.dart';
 import 'package:nineach/features/messages/messages_screen.dart';
 import 'package:nineach/features/profile/profile_screen.dart';
-import 'package:nineach/features/sell/create_listing_screen.dart';
+import 'package:nineach/features/listings/create_listing_screen.dart';
 import 'package:nineach/features/shell/widgets/marketplace_navigation_bar.dart';
 import 'package:nineach/state/app_controller.dart';
 
@@ -28,21 +26,13 @@ class _MarketplaceShellState extends State<MarketplaceShell>
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback(
-      (_) => _loadFirestoreCatalog(),
-    );
-  }
-
-  Future<void> _loadFirestoreCatalog() async {
-    try {
-      if (FirebaseAuth.instance.currentUser == null) return;
-    } catch (_) {
-      return;
-    }
-    if (!mounted) return;
-    final app = context.read<AppController>();
-    app.startFirestoreCatalogStream();
-    app.startFirestoreFavoritesStream();
+    // Start the live data (listings, favorites, messages, offers) once the
+    // first frame is drawn. Nothing to do when nobody is logged in.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _firebaseUserOrNull() != null) {
+        context.read<AppController>().startFirestoreStreams();
+      }
+    });
   }
 
   late final AnimationController _switch = AnimationController(
@@ -82,19 +72,10 @@ class _MarketplaceShellState extends State<MarketplaceShell>
 
   @override
   Widget build(BuildContext context) {
-    final user = _firebaseUserOrNull();
-    if (user == null) return _buildMarketplace(context);
-    return StreamBuilder(
-      stream: nineachFirestore.collection('users').doc(user.uid).snapshots(),
-      builder: (context, snapshot) {
-        if (snapshot.hasData &&
-            !AccountAccess.fromFirestore(snapshot.data?.data())
-                .canUseMarketplace) {
-          return const SuspendedAccountScreen();
-        }
-        return _buildMarketplace(context);
-      },
-    );
+    // My account status is kept live by AppController (users/{uid}).
+    final access = context.watch<AppController>().access;
+    if (!access.canUseMarketplace) return const SuspendedAccountScreen();
+    return _buildMarketplace(context);
   }
 
   User? _firebaseUserOrNull() {
@@ -106,12 +87,7 @@ class _MarketplaceShellState extends State<MarketplaceShell>
   }
 
   Widget _buildMarketplace(BuildContext context) {
-    final app = context.watch<AppController>();
-    final unread = app.conversations.fold<int>(
-      0,
-      (sum, c) => sum + app.unreadIn(c.id),
-    );
-
+    final unread = context.watch<AppController>().unreadMessages;
     return Scaffold(
       extendBody: true,
       body: FadeTransition(

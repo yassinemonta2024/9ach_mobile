@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:nineach/services/listing_transition.dart';
+import 'package:nineach/services/listing_status_rules.dart';
 
 void main() {
   test('an active or reserved listing can become sold', () {

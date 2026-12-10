@@ -15,6 +15,7 @@ class MessageBubble extends StatelessWidget {
     required this.sender,
     required this.firstInGroup,
     required this.lastInGroup,
+    this.seen = false,
   });
 
   final ChatMessage message;
@@ -22,6 +23,9 @@ class MessageBubble extends StatelessWidget {
   final UserProfile sender;
   final bool firstInGroup;
   final bool lastInGroup;
+
+  /// For my messages: the other person opened the chat after it was sent.
+  final bool seen;
 
   static const _avatarSize = 30.0;
 
@@ -116,11 +120,11 @@ class MessageBubble extends StatelessWidget {
                   ),
                   if (mine) ...[
                     const SizedBox(width: 3),
-                    const Icon(
-                      Icons.check_rounded,
+                    Icon(
+                      seen ? Icons.done_all_rounded : Icons.check_rounded,
                       size: 13,
-                      color: AppColors.muted,
-                      semanticLabel: 'Envoyé',
+                      color: seen ? AppColors.accent : AppColors.muted,
+                      semanticLabel: seen ? 'Vu' : 'Envoyé',
                     ),
                   ],
                 ],

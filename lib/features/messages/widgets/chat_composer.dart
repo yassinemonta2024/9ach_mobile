@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'package:nineach/core/theme/app_theme.dart';
 
-/// The floating chat composer shared by local previews and Firebase chat.
+/// The chat text field with the send button and quick replies.
 class ChatComposer extends StatelessWidget {
   const ChatComposer({
     super.key,
@@ -10,8 +10,7 @@ class ChatComposer extends StatelessWidget {
     required this.focusNode,
     required this.onSend,
     this.quickReplies = const [],
-    this.onAttachment,
-    this.onCamera,
+    this.onOffer,
     this.isSending = false,
   });
 
@@ -19,8 +18,9 @@ class ChatComposer extends StatelessWidget {
   final FocusNode focusNode;
   final ValueChanged<String> onSend;
   final List<String> quickReplies;
-  final VoidCallback? onAttachment;
-  final VoidCallback? onCamera;
+
+  /// Opens the offer sheet. Null hides the button (e.g. for the seller).
+  final VoidCallback? onOffer;
   final bool isSending;
 
   @override
@@ -73,12 +73,16 @@ class ChatComposer extends StatelessWidget {
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
-                      if (onAttachment != null)
-                        _ComposerIconButton(
-                          tooltip: 'Ajouter une pièce jointe',
-                          icon: Icons.attach_file_rounded,
-                          filled: true,
-                          onPressed: isSending ? null : onAttachment,
+                      if (onOffer != null)
+                        IconButton(
+                          tooltip: 'Faire une offre',
+                          onPressed: isSending ? null : onOffer,
+                          icon: const Icon(Icons.handshake_outlined, size: 20),
+                          color: AppColors.accentDark,
+                          style: IconButton.styleFrom(
+                            minimumSize: const Size.square(40),
+                            backgroundColor: AppColors.accentSoft,
+                          ),
                         ),
                       Expanded(
                         child: TextField(
@@ -109,12 +113,6 @@ class ChatComposer extends StatelessWidget {
                           ),
                         ),
                       ),
-                      if (onCamera != null)
-                        _ComposerIconButton(
-                          tooltip: 'Prendre une photo',
-                          icon: Icons.camera_alt_outlined,
-                          onPressed: isSending ? null : onCamera,
-                        ),
                       const SizedBox(width: 4),
                       _SendButton(
                         enabled: canSend,
@@ -129,33 +127,6 @@ class ChatComposer extends StatelessWidget {
           ],
         );
       },
-    ),
-  );
-}
-
-class _ComposerIconButton extends StatelessWidget {
-  const _ComposerIconButton({
-    required this.tooltip,
-    required this.icon,
-    required this.onPressed,
-    this.filled = false,
-  });
-
-  final String tooltip;
-  final IconData icon;
-  final VoidCallback? onPressed;
-  final bool filled;
-
-  @override
-  Widget build(BuildContext context) => IconButton(
-    tooltip: tooltip,
-    onPressed: onPressed,
-    icon: Icon(icon, size: 20),
-    color: AppColors.accentDark,
-    style: IconButton.styleFrom(
-      minimumSize: const Size.square(40),
-      backgroundColor: filled ? AppColors.accentSoft : Colors.transparent,
-      shape: const CircleBorder(),
     ),
   );
 }

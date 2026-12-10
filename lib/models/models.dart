@@ -3,14 +3,12 @@
 library;
 
 export 'account_access.dart';
-export 'activity_offer.dart';
 export 'app_notification.dart';
-export 'chat_thread.dart';
-export 'conversation.dart';
-export 'incoming_offer.dart';
+export 'chat.dart';
 export 'listing.dart';
 export 'marketplace_category.dart';
 export 'moderation_report.dart';
+export 'offer.dart';
 export 'profile_details.dart';
 export 'report_input.dart';
 export 'university.dart';

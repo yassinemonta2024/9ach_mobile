@@ -1,70 +1,62 @@
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:provider/provider.dart';
 
+import 'package:nineach/data/auth.dart';
+import 'package:nineach/data/chat.dart';
+import 'package:nineach/data/listings.dart';
 import 'package:nineach/core/navigation/app_navigation.dart';
 import 'package:nineach/core/theme/app_theme.dart';
 import 'package:nineach/core/utils/formatters.dart';
+import 'package:nineach/features/listings/listing_detail_screen.dart';
+import 'package:nineach/features/offers/make_offer_sheet.dart';
 import 'package:nineach/features/messages/widgets/chat_composer.dart';
-import 'package:nineach/features/messages/widgets/chat_listing_banner.dart';
-import 'package:nineach/features/messages/firebase_chat_screen.dart';
 import 'package:nineach/features/messages/widgets/message_bubble.dart';
 import 'package:nineach/features/profile/profile_screen.dart';
+import 'package:nineach/features/reports/report_screen.dart';
 import 'package:nineach/models/models.dart';
+import 'package:nineach/shared/widgets/action_feedback.dart';
 import 'package:nineach/shared/widgets/avatar.dart';
-import 'package:nineach/shared/widgets/fade_slide_in.dart';
-import 'package:nineach/shared/widgets/square_icon_button.dart';
-import 'package:nineach/state/app_controller.dart';
+import 'package:nineach/shared/widgets/price_text.dart';
 
-/// One-to-one conversation about [item].
-class ChatScreen extends StatelessWidget {
-  const ChatScreen({super.key, required this.item});
-  final Listing item;
+/// One-to-one conversation about [listing] with [otherUser]
+/// (the seller by default, when a buyer opens it from a listing).
+class ChatScreen extends StatefulWidget {
+  const ChatScreen({super.key, required this.listing, this.otherUser});
 
-  @override
-  Widget build(BuildContext context) {
-    try {
-      if (FirebaseAuth.instance.currentUser != null) {
-        return FirebaseChatScreen(listing: item);
-      }
-    } catch (_) {
-      // Firebase is intentionally absent from isolated widget tests.
-    }
-    return LegacyChatScreen(item: item);
-  }
-}
-
-class LegacyChatScreen extends StatefulWidget {
-  const LegacyChatScreen({super.key, required this.item});
-  final Listing item;
+  final Listing listing;
+  final UserProfile? otherUser;
 
   @override
-  State<LegacyChatScreen> createState() => _LegacyChatScreenState();
+  State<ChatScreen> createState() => _ChatScreenState();
 }
 
-class _LegacyChatScreenState extends State<LegacyChatScreen> {
+class _ChatScreenState extends State<ChatScreen> {
   final _input = TextEditingController();
   final _focus = FocusNode();
-  late final Conversation _conversation;
+  late final UserProfile _otherUser = widget.otherUser ?? widget.listing.seller;
+  final String _myId = FirebaseAuth.instance.currentUser?.uid ?? '';
+  late final String _conversationId = conversationIdFor(
+    listingId: widget.listing.id,
+    firstUserId: _myId,
+    secondUserId: _otherUser.id,
+  );
 
-  /// Messages already on screen when the chat opened don't animate in.
-  final Set<String> _initialIds = {};
+  /// Live listing, to show "Réservé" / "Vendu" if it changed since.
+  late final Stream<Listing?> _listing = watchListing(widget.listing.id);
 
-  static const _quickReplies = [
-    'Toujours disponible ?',
-    'Le prix est négociable ?',
-    'On se voit sur le campus ?',
-  ];
+  /// Null until we know the conversation exists: the security rules refuse
+  /// to read messages of a conversation that was never created.
+  Stream<List<ChatMessage>>? _messages;
+  Stream<ChatThread?>? _conversation;
+  int _limit = 50;
+  String? _lastMarkedId;
+  bool _loading = true;
+  bool _sending = false;
 
   @override
   void initState() {
     super.initState();
-    final app = context.read<AppController>();
-    _conversation = app.conversationFor(widget.item);
-    _initialIds.addAll(app.messagesIn(_conversation.id).map((m) => m.id));
-    WidgetsBinding.instance.addPostFrameCallback(
-      (_) => app.markConversationRead(_conversation.id),
-    );
+    _openConversation();
   }
 
   @override
@@ -74,217 +66,383 @@ class _LegacyChatScreenState extends State<LegacyChatScreen> {
     super.dispose();
   }
 
-  void _send(String text) {
-    if (context.read<AppController>().sendMessage(_conversation.id, text)) {
+  Future<void> _openConversation() async {
+    var exists = false;
+    try {
+      exists = await conversationExists(_conversationId);
+    } catch (_) {
+      // Offline or not allowed: show the empty chat, sending will report it.
+    }
+    if (!mounted) return;
+    setState(() {
+      _loading = false;
+      if (exists) _listenToMessages();
+    });
+  }
+
+  void _listenToMessages() {
+    _conversation ??= watchConversation(_conversationId);
+    _messages = watchMessages(_conversationId, limit: _limit).map((list) {
+      _markReadIfNeeded(list);
+      return list;
+    });
+  }
+
+  /// "Voir les messages précédents": 50 more each time.
+  void _loadOlder() => setState(() {
+    _limit += 50;
+    _listenToMessages();
+  });
+
+  /// When a new message from the other person arrives, save that I saw it.
+  void _markReadIfNeeded(List<ChatMessage> newestFirst) {
+    if (newestFirst.isEmpty) return;
+    final newest = newestFirst.first;
+    if (newest.senderId == _myId || newest.id == _lastMarkedId) return;
+    _lastMarkedId = newest.id;
+    markConversationRead(_conversationId).catchError((_) {});
+  }
+
+  Future<void> _send(String text) async {
+    if (_sending) return;
+    setState(() => _sending = true);
+    try {
+      await sendChatMessage(
+        listing: widget.listing,
+        otherUser: _otherUser,
+        text: text,
+      );
       _input.clear();
+      // The first message creates the conversation: start listening now.
+      if (mounted && _messages == null) setState(_listenToMessages);
+    } on AuthException catch (error) {
+      if (mounted) {
+        showActionFeedback(
+          context,
+          message: error.message,
+          tone: ActionFeedbackTone.error,
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _sending = false);
     }
   }
 
+  void _openOfferSheet() => showModalBottomSheet<void>(
+    context: context,
+    isScrollControlled: true,
+    builder: (_) => MakeOfferSheet(listing: widget.listing),
+  );
+
   @override
   Widget build(BuildContext context) {
-    final app = context.watch<AppController>();
-    final listing = app.listingById(widget.item.id) ?? widget.item;
-    final person = _conversation.person;
-    final messages = app.messagesIn(_conversation.id);
-    final mine = listing.seller.id == app.currentUserId;
-
+    final iAmSeller = widget.listing.seller.id == _myId;
     return Scaffold(
       backgroundColor: AppColors.canvas,
-      appBar: _ChatHeader(person: person),
+      appBar: AppBar(
+        titleSpacing: 0,
+        title: Row(
+          children: [
+            Avatar(user: _otherUser, size: 38),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                _otherUser.name,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
+                style: const TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ],
+        ),
+        actions: [_ChatMenu(listing: widget.listing, otherUser: _otherUser)],
+      ),
       body: Column(
         children: [
-          ChatListingBanner(listing: listing, mine: mine),
+          StreamBuilder<Listing?>(
+            stream: _listing,
+            builder: (_, snapshot) => _ListingSummary(
+              listing: snapshot.data ?? widget.listing,
+              deleted: snapshot.hasData && snapshot.data == null,
+            ),
+          ),
           Expanded(
             child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
               onTap: _focus.unfocus,
-              child: messages.isEmpty
-                  ? _EmptyChat(person: person)
-                  : _MessageList(
-                      messages: messages,
-                      person: person,
-                      currentUserId: app.currentUserId,
-                      animateExcept: _initialIds,
-                    ),
+              child: _buildMessages(),
             ),
           ),
           ChatComposer(
             controller: _input,
             focusNode: _focus,
             onSend: _send,
-            quickReplies: mine ? const [] : _quickReplies,
+            isSending: _sending,
+            // Only the buyer can make an offer or use the quick questions.
+            onOffer: iAmSeller ? null : _openOfferSheet,
+            quickReplies: iAmSeller
+                ? const []
+                : const ['Toujours disponible ?', 'On se voit sur le campus ?'],
           ),
         ],
       ),
     );
   }
-}
 
-class _ChatHeader extends StatelessWidget implements PreferredSizeWidget {
-  const _ChatHeader({required this.person});
-  final UserProfile person;
+  Widget _buildMessages() {
+    if (_loading) return const Center(child: CircularProgressIndicator());
+    final messages = _messages;
+    if (messages == null) return _EmptyChat(person: _otherUser);
 
-  @override
-  Size get preferredSize => const Size.fromHeight(68);
-
-  @override
-  Widget build(BuildContext context) => Material(
-    color: AppColors.surface,
-    child: SafeArea(
-      bottom: false,
-      child: Container(
-        height: 68,
-        padding: const EdgeInsets.symmetric(horizontal: 16),
-        decoration: const BoxDecoration(
-          border: Border(bottom: BorderSide(color: AppColors.line)),
-        ),
-        child: Row(
-          children: [
-            SquareIconButton(
-              tooltip: 'Retour',
-              icon: Icons.chevron_left_rounded,
-              background: Colors.white,
-              border: true,
-              onPressed: () => Navigator.maybePop(context),
-            ),
-            const SizedBox(width: 12),
-            Avatar(user: person, size: 40, online: true),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    person.name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontWeight: FontWeight.w700,
-                      fontSize: 15,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  const Text(
-                    'En ligne',
-                    style: TextStyle(fontSize: 12, color: AppColors.green),
-                  ),
-                ],
+    return StreamBuilder<List<ChatMessage>>(
+      stream: messages,
+      builder: (context, snapshot) {
+        if (snapshot.hasError) {
+          return const Center(
+            child: Padding(
+              padding: EdgeInsets.all(28),
+              child: Text(
+                'Impossible de charger la conversation. Vérifie ta connexion puis réessaie.',
+                textAlign: TextAlign.center,
               ),
             ),
-            SquareIconButton(
-              tooltip: 'Voir le profil',
-              icon: Icons.person_outline_rounded,
-              foreground: AppColors.body,
-              onPressed: () => go(context, ProfilePage(user: person)),
+          );
+        }
+        if (!snapshot.hasData) {
+          return const Center(child: CircularProgressIndicator());
+        }
+        final list = snapshot.data!;
+        if (list.isEmpty) return _EmptyChat(person: _otherUser);
+        return StreamBuilder<ChatThread?>(
+          stream: _conversation,
+          builder: (_, thread) => _MessageList(
+            newestFirst: list,
+            myId: _myId,
+            otherUser: _otherUser,
+            otherReadAt: thread.data?.readTimeOf(_otherUser.id) ?? DateTime(0),
+            onLoadOlder: list.length >= _limit ? _loadOlder : null,
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// The "..." menu of the chat: profile, listing, report.
+class _ChatMenu extends StatelessWidget {
+  const _ChatMenu({required this.listing, required this.otherUser});
+
+  final Listing listing;
+  final UserProfile otherUser;
+
+  @override
+  Widget build(BuildContext context) => PopupMenuButton<String>(
+    tooltip: 'Options de la conversation',
+    icon: const Icon(Icons.more_horiz_rounded),
+    onSelected: (value) {
+      switch (value) {
+        case 'profile':
+          go(context, ProfilePage(user: otherUser));
+        case 'listing':
+          go(context, ListingDetailScreen(item: listing));
+        case 'report':
+          go(
+            context,
+            ReportScreen(
+              target: ReportTarget(
+                type: ReportTargetType.profile,
+                id: otherUser.id,
+                ownerId: otherUser.id,
+                label: otherUser.name,
+              ),
             ),
-          ],
-        ),
+          );
+      }
+    },
+    itemBuilder: (_) => const [
+      PopupMenuItem(value: 'profile', child: Text('Voir le profil')),
+      PopupMenuItem(value: 'listing', child: Text('Voir l’annonce')),
+      PopupMenuItem(
+        value: 'report',
+        child: Text('Signaler', style: TextStyle(color: Color(0xFFE8505B))),
       ),
-    ),
+    ],
   );
 }
 
-/// Chat entries newest-first for a reversed list, so the view starts at the
-/// bottom and stays pinned there as messages arrive.
-class _MessageList extends StatelessWidget {
-  const _MessageList({
-    required this.messages,
-    required this.person,
-    required this.currentUserId,
-    required this.animateExcept,
-  });
+/// The listing the conversation is about, at the top of the chat.
+class _ListingSummary extends StatelessWidget {
+  const _ListingSummary({required this.listing, this.deleted = false});
 
-  final List<ChatMessage> messages;
-  final UserProfile person;
-  final String currentUserId;
-  final Set<String> animateExcept;
+  final Listing listing;
+  final bool deleted;
 
-  static const _groupGap = Duration(minutes: 5);
-
-  bool _sameGroup(ChatMessage a, ChatMessage b) =>
-      a.senderId == b.senderId &&
-      isSameDay(a.sentAt, b.sentAt) &&
-      b.sentAt.difference(a.sentAt).abs() < _groupGap;
+  String? get _statusLabel => deleted
+      ? 'Annonce supprimée'
+      : switch (listing.status) {
+          ListingStatus.reserved => 'Réservé',
+          ListingStatus.sold => 'Vendu',
+          ListingStatus.draft => 'Indisponible',
+          ListingStatus.active => null,
+        };
 
   @override
   Widget build(BuildContext context) {
-    final entries = <Widget>[];
-    for (var i = 0; i < messages.length; i++) {
-      final m = messages[i];
-      final previous = i > 0 ? messages[i - 1] : null;
-      final next = i < messages.length - 1 ? messages[i + 1] : null;
-      if (previous == null || !isSameDay(previous.sentAt, m.sentAt)) {
-        entries.add(
-          DaySeparator(
-            key: ValueKey(
-              'day-${m.sentAt.year}-${m.sentAt.month}-${m.sentAt.day}',
+    final remote = listing.image.startsWith('http');
+    const fallback = ColoredBox(
+      color: AppColors.field,
+      child: Icon(Icons.inventory_2_outlined, color: AppColors.muted),
+    );
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(14, 8, 14, 8),
+      child: Card(
+        margin: EdgeInsets.zero,
+        child: ListTile(
+          onTap: deleted
+              ? null
+              : () => go(context, ListingDetailScreen(item: listing)),
+          leading: ClipRRect(
+            borderRadius: BorderRadius.circular(10),
+            child: SizedBox(
+              width: 52,
+              height: 52,
+              child: remote
+                  ? Image.network(
+                      listing.image,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, _, _) => fallback,
+                    )
+                  : Image.asset(
+                      listing.image,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, _, _) => fallback,
+                    ),
             ),
-            label: dayLabel(m.sentAt),
           ),
-        );
-      }
-      final mine = m.senderId == currentUserId;
-      final bubble = MessageBubble(
-        message: m,
-        mine: mine,
-        sender: person,
-        firstInGroup: previous == null || !_sameGroup(previous, m),
-        lastInGroup: next == null || !_sameGroup(m, next),
-      );
-      entries.add(
-        KeyedSubtree(
-          key: ValueKey(m.id),
-          child: animateExcept.contains(m.id)
-              ? bubble
-              : FadeSlideIn(
-                  offset: Offset(mine ? 24 : -24, 8),
-                  duration: const Duration(milliseconds: 280),
-                  child: bubble,
+          title: Text(
+            listing.title,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+          ),
+          subtitle: Row(
+            children: [
+              PriceText(value: listing.price, size: 16),
+              if (_statusLabel != null) ...[
+                const SizedBox(width: 8),
+                Text(
+                  _statusLabel!,
+                  style: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w700,
+                    color: AppColors.muted,
+                  ),
                 ),
+              ],
+            ],
+          ),
+          trailing: const Icon(Icons.chevron_right_rounded),
+        ),
+      ),
+    );
+  }
+}
+
+/// The messages, drawn from the bottom up (`reverse: true`) so the newest
+/// message is always visible. Messages from the same person sent less than
+/// 2 minutes apart are grouped; a date label starts each new day.
+class _MessageList extends StatelessWidget {
+  const _MessageList({
+    required this.newestFirst,
+    required this.myId,
+    required this.otherUser,
+    required this.otherReadAt,
+    this.onLoadOlder,
+  });
+
+  final List<ChatMessage> newestFirst;
+  final String myId;
+  final UserProfile otherUser;
+  final DateTime otherReadAt;
+
+  /// Null when there is nothing older to load.
+  final VoidCallback? onLoadOlder;
+
+  static bool _sameGroup(ChatMessage? a, ChatMessage? b) =>
+      a != null &&
+      b != null &&
+      a.senderId == b.senderId &&
+      a.sentAt.difference(b.sentAt).abs() < const Duration(minutes: 2);
+
+  @override
+  Widget build(BuildContext context) {
+    final items = <Widget>[];
+    for (var i = 0; i < newestFirst.length; i++) {
+      final message = newestFirst[i];
+      final newer = i > 0 ? newestFirst[i - 1] : null;
+      final older = i < newestFirst.length - 1 ? newestFirst[i + 1] : null;
+      items.add(
+        MessageBubble(
+          message: message,
+          mine: message.senderId == myId,
+          sender: otherUser,
+          firstInGroup: !_sameGroup(message, older),
+          lastInGroup: !_sameGroup(message, newer),
+          seen: !message.sentAt.isAfter(otherReadAt),
+        ),
+      );
+      // In a reversed list, "after" in the list means "above" on screen.
+      if (older == null || !isSameDay(older.sentAt, message.sentAt)) {
+        items.add(DaySeparator(label: dayLabel(message.sentAt)));
+      }
+    }
+    if (onLoadOlder != null) {
+      items.add(
+        Center(
+          child: TextButton(
+            onPressed: onLoadOlder,
+            child: const Text('Voir les messages précédents'),
+          ),
         ),
       );
     }
-    final reversed = entries.reversed.toList();
-
-    return ListView.builder(
+    return ListView(
       reverse: true,
-      padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-      itemCount: reversed.length,
-      findChildIndexCallback: (key) {
-        final index = reversed.indexWhere((w) => w.key == key);
-        return index < 0 ? null : index;
-      },
-      itemBuilder: (_, index) => reversed[index],
+      padding: const EdgeInsets.fromLTRB(14, 4, 14, 10),
+      children: items,
     );
   }
 }
 
 class _EmptyChat extends StatelessWidget {
   const _EmptyChat({required this.person});
+
   final UserProfile person;
 
   @override
   Widget build(BuildContext context) => Center(
-    child: FadeSlideIn(
-      child: Padding(
-        padding: const EdgeInsets.all(32),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Avatar(user: person, size: 72),
-            const SizedBox(height: 16),
-            Text(
-              'Écris à ${person.name.split(' ').first}',
-              style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700),
-            ),
-            const SizedBox(height: 6),
-            const Text(
-              'Pose une question ou propose un rendez-vous sur le campus.',
-              textAlign: TextAlign.center,
-              style: TextStyle(color: AppColors.muted, height: 1.4),
-            ),
-          ],
-        ),
+    child: Padding(
+      padding: const EdgeInsets.all(32),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Avatar(user: person, size: 64),
+          const SizedBox(height: 14),
+          Text(
+            'Écris à ${person.name.split(' ').first}',
+            style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 17),
+          ),
+          const SizedBox(height: 5),
+          const Text(
+            'Pose une question sur cette annonce.\n'
+            'Ne partage jamais tes informations bancaires.',
+            textAlign: TextAlign.center,
+            style: TextStyle(color: AppColors.muted, height: 1.4),
+          ),
+        ],
       ),
     ),
   );

@@ -1,30 +1,25 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import 'package:nineach/data/auth.dart';
-import 'package:nineach/core/firebase/firebase_services.dart';
 import 'package:nineach/core/navigation/app_navigation.dart';
 import 'package:nineach/data/moderation.dart';
 import 'package:nineach/features/moderation/moderation_categories_screen.dart';
 import 'package:nineach/shared/widgets/action_feedback.dart';
 import 'package:nineach/models/models.dart';
+import 'package:nineach/state/app_controller.dart';
 
 class ModerationScreen extends StatelessWidget {
   const ModerationScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
-    final user = FirebaseAuth.instance.currentUser;
-    if (user == null) return const _AccessDenied();
-    return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
-      stream: nineachFirestore.collection('users').doc(user.uid).snapshots(),
-      builder: (context, accessSnapshot) {
-        final access = AccountAccess.fromFirestore(accessSnapshot.data?.data());
-        if (!access.isModerator) return const _AccessDenied();
-        return _ModerationReports();
-      },
-    );
+    final app = context.watch<AppController>();
+    if (!app.accessLoaded) {
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    }
+    if (!app.access.isModerator) return const _AccessDenied();
+    return const _ModerationReports();
   }
 }
 
@@ -45,7 +40,17 @@ class _AccessDenied extends StatelessWidget {
   );
 }
 
-class _ModerationReports extends StatelessWidget {
+class _ModerationReports extends StatefulWidget {
+  const _ModerationReports();
+
+  @override
+  State<_ModerationReports> createState() => _ModerationReportsState();
+}
+
+class _ModerationReportsState extends State<_ModerationReports> {
+  // Created once, not at every rebuild (Chapitre 5 §7.5).
+  final _reports = watchOpenReports();
+
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(
@@ -59,7 +64,7 @@ class _ModerationReports extends StatelessWidget {
       ],
     ),
     body: StreamBuilder<List<ModerationReport>>(
-      stream: watchOpenReports(),
+      stream: _reports,
       builder: (context, snapshot) {
         if (snapshot.hasError) {
           return const Center(

@@ -3,8 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:nineach/core/theme/app_theme.dart';
 
 /// Green action button with an inset detail chip.
-class GreenActionButton extends StatelessWidget {
-  const GreenActionButton({
+class PrimaryActionButton extends StatelessWidget {
+  const PrimaryActionButton({
     super.key,
     required this.label,
     required this.onPressed,

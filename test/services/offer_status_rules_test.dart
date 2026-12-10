@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:nineach/services/offer_transition.dart';
+import 'package:nineach/services/offer_status_rules.dart';
 
 void main() {
   test('only a pending offer on an active listing can be accepted', () {

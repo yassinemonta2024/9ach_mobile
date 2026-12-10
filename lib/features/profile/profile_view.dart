@@ -8,7 +8,7 @@ import 'package:nineach/data/profile.dart';
 import 'package:nineach/features/profile/widgets/profile_cards.dart';
 import 'package:nineach/features/profile/widgets/profile_header.dart';
 import 'package:nineach/features/profile/widgets/profile_listings.dart';
-import 'package:nineach/features/profile/widgets/profile_ui.dart';
+import 'package:nineach/features/profile/widgets/profile_components.dart';
 import 'package:nineach/models/models.dart';
 
 /// Everything the profile layout needs, already loaded by [ProfilePage].
@@ -21,8 +21,6 @@ class ProfileViewData {
     required this.listingsLoading,
     required this.reviews,
     required this.reviewsLoading,
-    required this.activeListingCount,
-    required this.transactionCount,
     required this.savedSearchCount,
     required this.favoriteCount,
   });
@@ -34,10 +32,14 @@ class ProfileViewData {
   final bool listingsLoading;
   final List<ProfileReview> reviews;
   final bool reviewsLoading;
-  final int activeListingCount;
-  final int transactionCount;
   final int savedSearchCount;
   final int favoriteCount;
+
+  int get activeListingCount => listings.where((l) => l.isAvailable).length;
+
+  /// Sales completed by this member.
+  int get transactionCount =>
+      listings.where((l) => l.status == ListingStatus.sold).length;
 
   String? listingTitle(String? id) {
     if (id == null) return null;
@@ -58,13 +60,11 @@ class ProfileActions {
     required this.onContact,
     required this.onShare,
     required this.onMore,
-    required this.onChangePhoto,
     required this.onMyListings,
-    required this.onIncomingOffers,
+    required this.onReceivedOffers,
     required this.onSavedSearches,
     required this.onFavorites,
     required this.onPublish,
-    required this.onRefresh,
   });
 
   final VoidCallback? onBack;
@@ -73,13 +73,11 @@ class ProfileActions {
   final VoidCallback onContact;
   final VoidCallback onShare;
   final VoidCallback onMore;
-  final VoidCallback onChangePhoto;
   final VoidCallback onMyListings;
-  final VoidCallback onIncomingOffers;
+  final VoidCallback onReceivedOffers;
   final VoidCallback onSavedSearches;
   final VoidCallback onFavorites;
   final VoidCallback onPublish;
-  final Future<void> Function() onRefresh;
 }
 
 enum _Sort { recent, priceAsc, priceDesc }
@@ -214,58 +212,50 @@ class _ProfileViewState extends State<ProfileView>
           alignment: Alignment.topCenter,
           child: ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 720),
-            child: RefreshIndicator(
-              color: AppColors.accent,
-              backgroundColor: AppColors.surface,
-              edgeOffset: topInset,
-              onRefresh: actions.onRefresh,
-              child: CustomScrollView(
-                physics: const AlwaysScrollableScrollPhysics(),
-                slivers: [
-                  SliverToBoxAdapter(
-                    child: ProfileHeader(
-                      user: data.user,
-                      details: data.details,
-                      mine: data.mine,
-                      onBack: actions.onBack,
-                      onTopAction: data.mine
-                          ? actions.onSettings
-                          : actions.onMore,
-                      onPrimary: data.mine
-                          ? actions.onEditProfile
-                          : actions.onContact,
-                      onShare: actions.onShare,
-                      onMore: actions.onMore,
-                      onChangePhoto: actions.onChangePhoto,
-                    ),
+            // No pull-to-refresh: the profile listens to Firestore live.
+            child: CustomScrollView(
+              slivers: [
+                SliverToBoxAdapter(
+                  child: ProfileHeader(
+                    user: data.user,
+                    details: data.details,
+                    mine: data.mine,
+                    onBack: actions.onBack,
+                    onTopAction: data.mine
+                        ? actions.onSettings
+                        : actions.onMore,
+                    onPrimary: data.mine
+                        ? actions.onEditProfile
+                        : actions.onContact,
+                    onShare: actions.onShare,
                   ),
-                  SliverToBoxAdapter(
-                    child: SizedBox(height: math.max(0, 16 - topInset)),
+                ),
+                SliverToBoxAdapter(
+                  child: SizedBox(height: math.max(0, 16 - topInset)),
+                ),
+                SliverPersistentHeader(
+                  pinned: true,
+                  delegate: _TabBarDelegate(
+                    topInset: topInset,
+                    tabBar: _buildTabBar(),
                   ),
-                  SliverPersistentHeader(
-                    pinned: true,
-                    delegate: _TabBarDelegate(
-                      topInset: topInset,
-                      tabBar: _buildTabBar(),
-                    ),
+                ),
+                SliverPadding(
+                  padding: const EdgeInsets.fromLTRB(
+                    ProfileStyle.pagePadding,
+                    16,
+                    ProfileStyle.pagePadding,
+                    0,
                   ),
-                  SliverPadding(
-                    padding: const EdgeInsets.fromLTRB(
-                      ProfileStyle.pagePadding,
-                      16,
-                      ProfileStyle.pagePadding,
-                      0,
-                    ),
-                    sliver: switch (tab) {
-                      0 => _overview(),
-                      1 => _listingsTab(),
-                      2 => _reviewsTab(),
-                      _ => _aboutTab(),
-                    },
-                  ),
-                  SliverToBoxAdapter(child: SizedBox(height: bottomInset + 28)),
-                ],
-              ),
+                  sliver: switch (tab) {
+                    0 => _overview(),
+                    1 => _listingsTab(),
+                    2 => _reviewsTab(),
+                    _ => _aboutTab(),
+                  },
+                ),
+                SliverToBoxAdapter(child: SizedBox(height: bottomInset + 28)),
+              ],
             ),
           ),
         ),
@@ -305,10 +295,11 @@ class _ProfileViewState extends State<ProfileView>
   List<ProfileInfoRow> _aboutRows() {
     final user = data.user;
     return [
-      if (user.field != 'Membre 9ach')
+      if (user.field.isNotEmpty)
         ProfileInfoRow(Icons.menu_book_outlined, 'Étudie en ${user.field}'),
-      ProfileInfoRow(Icons.school_outlined, user.school),
-      if (user.location != 'Campus')
+      if (user.school.isNotEmpty)
+        ProfileInfoRow(Icons.school_outlined, user.school),
+      if (user.location.isNotEmpty)
         ProfileInfoRow(Icons.place_outlined, 'Habite à ${user.location}'),
       if (data.details.memberSince != null)
         ProfileInfoRow(
@@ -417,7 +408,7 @@ class _ProfileViewState extends State<ProfileView>
               ProfileShortcut(
                 icon: Icons.handshake_outlined,
                 label: 'Offres reçues',
-                onTap: actions.onIncomingOffers,
+                onTap: actions.onReceivedOffers,
               ),
               ProfileShortcut(
                 icon: Icons.bookmark_outline_rounded,
@@ -592,30 +583,31 @@ class _ProfileViewState extends State<ProfileView>
 
   Widget _aboutTab() {
     final user = data.user;
-    final presentation =
-        data.details.bio ??
-        'Étudiant·e en ${user.field} à ${user.school}. '
-            'Remise en main propre sur le campus de ${user.location}.';
+    final bio = data.details.bio;
     return SliverList.list(
       children: [
-        ProfileInfoCard(
-          title: 'Présentation',
-          rows: [ProfileInfoRow(Icons.notes_rounded, presentation)],
-        ),
-        const SizedBox(height: 12),
+        if (bio != null) ...[
+          ProfileInfoCard(
+            title: 'Présentation',
+            rows: [ProfileInfoRow(Icons.notes_rounded, bio)],
+          ),
+          const SizedBox(height: 12),
+        ],
         ProfileInfoCard(
           title: 'Études',
           rows: [
-            ProfileInfoRow(
-              Icons.menu_book_outlined,
-              user.field,
-              label: 'Filière',
-            ),
-            ProfileInfoRow(
-              Icons.school_outlined,
-              user.school,
-              label: 'Établissement',
-            ),
+            if (user.field.isNotEmpty)
+              ProfileInfoRow(
+                Icons.menu_book_outlined,
+                user.field,
+                label: 'Filière',
+              ),
+            if (user.school.isNotEmpty)
+              ProfileInfoRow(
+                Icons.school_outlined,
+                user.school,
+                label: 'Établissement',
+              ),
           ],
         ),
         const SizedBox(height: 12),
@@ -624,7 +616,7 @@ class _ProfileViewState extends State<ProfileView>
           rows: [
             ProfileInfoRow(
               Icons.place_outlined,
-              user.location,
+              user.location.isEmpty ? 'Non renseignée' : user.location,
               label: 'Localisation générale',
             ),
           ],

@@ -104,13 +104,16 @@ class _SplashScreenState extends State<SplashScreen>
       await widget.startup;
     } catch (_) {}
 
-    // 2. Is someone still logged in from last time?
+    // 2. Read the settings saved on the phone (theme, onboarding seen…).
+    if (!mounted) return const SizedBox.shrink();
+    final app = context.read<AppController>();
+    await app.loadSettings();
+
+    // 3. Is someone still logged in from last time? If yes, start loading
+    //    the listings now, during the animation.
     final signedIn = await _isSignedIn();
     if (!mounted) return const SizedBox.shrink();
-
-    // 3. If yes, start loading the listings now, during the animation.
-    final app = context.read<AppController>();
-    if (signedIn) app.startFirestoreCatalogStream();
+    if (signedIn) app.startFirestoreStreams();
 
     // 4. Choose the screen (the rule is in splash_destination.dart).
     final destination = resolveSplashDestination(

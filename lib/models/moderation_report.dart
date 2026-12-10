@@ -23,12 +23,11 @@ class ModerationReport {
   final String reporterName;
   final DateTime createdAt;
 
-  factory ModerationReport.fromFirestore(
-    DocumentSnapshot<Map<String, dynamic>> document,
-  ) {
-    final data = document.data() ?? const <String, dynamic>{};
+  /// Chapitre 5 §4: JSON map -> Dart object. Firestore gives the map
+  /// (`doc.data()`); the document id is added under `id`.
+  factory ModerationReport.fromJson(Map<String, dynamic> data) {
     return ModerationReport(
-      id: document.id,
+      id: data['id'] as String? ?? '',
       targetType: data['targetType'] as String? ?? 'listing',
       targetId: data['targetId'] as String? ?? '',
       targetOwnerId: data['targetOwnerId'] as String? ?? '',

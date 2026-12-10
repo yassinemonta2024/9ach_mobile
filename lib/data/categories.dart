@@ -5,7 +5,7 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 
 import 'package:nineach/data/auth.dart';
-import 'package:nineach/core/firebase/firebase_services.dart';
+import 'package:nineach/core/firebase/firestore_database.dart';
 import 'package:nineach/models/models.dart';
 
 /// Always available, even before Firebase answers.

@@ -50,14 +50,12 @@ abstract class AppColors {
 }
 
 abstract class AppTheme {
-  static ThemeData light() =>
-      _theme(Brightness.light, AppColors.surface, AppColors.ink);
-  static ThemeData dark() =>
-      _theme(Brightness.dark, const Color(0xFF17181C), const Color(0xFFF4F4F6));
-
-  static ThemeData _theme(Brightness brightness, Color surface, Color text) {
-    final light = brightness == Brightness.light;
-    final fill = light ? AppColors.field : const Color(0xFF24262C);
+  /// The app has one (light) theme.
+  static ThemeData light() {
+    const brightness = Brightness.light;
+    const surface = AppColors.surface;
+    const text = AppColors.ink;
+    const fill = AppColors.field;
     final scheme = ColorScheme.fromSeed(
       seedColor: AppColors.accent,
       brightness: brightness,
@@ -73,7 +71,7 @@ abstract class AppTheme {
       useMaterial3: true,
       brightness: brightness,
       colorScheme: scheme,
-      scaffoldBackgroundColor: light ? AppColors.canvas : surface,
+      scaffoldBackgroundColor: AppColors.canvas,
       splashFactory: InkSparkle.splashFactory,
       pageTransitionsTheme: const PageTransitionsTheme(
         builders: {
@@ -137,12 +135,12 @@ abstract class AppTheme {
         ),
       ),
       cardTheme: CardThemeData(
-        color: light ? AppColors.surface : const Color(0xFF24262C),
+        color: AppColors.surface,
         elevation: 0,
         margin: EdgeInsets.zero,
         shape: RoundedRectangleBorder(
           borderRadius: BorderRadius.circular(16),
-          side: BorderSide(color: light ? AppColors.line : Colors.white10),
+          side: BorderSide(color: AppColors.line),
         ),
       ),
       chipTheme: ChipThemeData(
@@ -181,7 +179,7 @@ abstract class AppTheme {
         ),
       ),
       dividerTheme: DividerThemeData(
-        color: light ? AppColors.line : Colors.white12,
+        color: AppColors.line,
         space: 1,
         thickness: 1,
       ),

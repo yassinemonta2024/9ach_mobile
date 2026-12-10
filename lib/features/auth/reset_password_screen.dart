@@ -1,10 +1,16 @@
 import 'package:flutter/material.dart';
 
+import 'package:nineach/data/auth.dart';
 import 'package:nineach/features/auth/widgets/auth_widgets.dart';
+import 'package:nineach/shared/widgets/action_feedback.dart';
 
-/// Asks for an e-mail, then swaps to a confirmation state.
+/// Asks for an e-mail, sends the Firebase reset link, then shows a
+/// confirmation.
 class ResetScreen extends StatefulWidget {
-  const ResetScreen({super.key});
+  const ResetScreen({super.key, this.sendReset});
+
+  /// Replaced in tests; the app uses [sendPasswordReset] (Firebase).
+  final Future<void> Function(String email)? sendReset;
 
   @override
   State<ResetScreen> createState() => _ResetScreenState();
@@ -14,6 +20,7 @@ class _ResetScreenState extends State<ResetScreen> {
   final _form = GlobalKey<FormState>();
   final _email = TextEditingController();
   bool _sent = false;
+  bool _sending = false;
 
   @override
   void dispose() {
@@ -21,10 +28,23 @@ class _ResetScreenState extends State<ResetScreen> {
     super.dispose();
   }
 
-  void _submit() {
-    if (!(_form.currentState?.validate() ?? false)) return;
+  Future<void> _submit() async {
+    if (_sending || !(_form.currentState?.validate() ?? false)) return;
     FocusScope.of(context).unfocus();
-    setState(() => _sent = true);
+    setState(() => _sending = true);
+    try {
+      await (widget.sendReset ?? sendPasswordReset)(_email.text);
+      if (mounted) setState(() => _sent = true);
+    } on AuthException catch (error) {
+      if (!mounted) return;
+      showActionFeedback(
+        context,
+        message: error.message,
+        tone: ActionFeedbackTone.error,
+      );
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
   }
 
   @override
@@ -74,7 +94,10 @@ class _ResetScreenState extends State<ResetScreen> {
         ),
       ),
       const SizedBox(height: 8),
-      AuthPrimaryButton(label: 'Envoyer le lien', onPressed: _submit),
+      AuthPrimaryButton(
+        label: _sending ? 'Envoi…' : 'Envoyer le lien',
+        onPressed: _sending ? null : _submit,
+      ),
     ],
   );
 

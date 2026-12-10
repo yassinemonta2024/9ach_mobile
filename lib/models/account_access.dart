@@ -17,7 +17,8 @@ class AccountAccess {
 
   bool get isModerator => canUseMarketplace && role == AccountRole.moderator;
 
-  factory AccountAccess.fromFirestore(Map<String, dynamic>? data) {
+  /// Chapitre 5 §4: the `users/{uid}` JSON map -> Dart object.
+  factory AccountAccess.fromJson(Map<String, dynamic>? data) {
     final role = data?['role'];
     final status = data?['accountStatus'];
     return AccountAccess(

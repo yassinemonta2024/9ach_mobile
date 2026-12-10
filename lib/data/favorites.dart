@@ -6,7 +6,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
-import 'package:nineach/core/firebase/firebase_services.dart';
+import 'package:nineach/core/firebase/firestore_database.dart';
 import 'package:nineach/data/auth.dart';
 
 /// Adds the listing to the favorites ([saved] = true) or removes it (false).

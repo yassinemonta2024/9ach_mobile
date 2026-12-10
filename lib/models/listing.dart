@@ -60,8 +60,8 @@ class Listing {
         id: _text(json['sellerId'], fallback: 'seller-inconnu'),
         name: sellerName,
         initials: initialsFor(sellerName),
-        school: 'Université de Tunis',
-        field: _text(json['sellerField'], fallback: 'Membre 9ach'),
+        school: '', // not stored on the listing; see publicProfiles
+        field: _text(json['sellerField']),
         location: location,
       ),
       description: _text(json['description']),

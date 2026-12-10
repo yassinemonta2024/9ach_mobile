@@ -7,14 +7,14 @@ import 'package:nineach/data/offers.dart';
 import 'package:nineach/models/models.dart';
 import 'package:nineach/shared/widgets/action_feedback.dart';
 
-class OfferSheet extends StatefulWidget {
-  const OfferSheet({super.key, required this.listing});
+class MakeOfferSheet extends StatefulWidget {
+  const MakeOfferSheet({super.key, required this.listing});
   final Listing listing;
   @override
-  State<OfferSheet> createState() => _OfferSheetState();
+  State<MakeOfferSheet> createState() => _OfferSheetState();
 }
 
-class _OfferSheetState extends State<OfferSheet> {
+class _OfferSheetState extends State<MakeOfferSheet> {
   final _formKey = GlobalKey<FormState>();
   late final TextEditingController amount = TextEditingController(
     text: (widget.listing.price * .9).round().toString(),

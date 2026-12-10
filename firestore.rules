@@ -321,7 +321,8 @@ service cloud.firestore {
         && request.resource.data.moderatedAt == request.time
         && request.resource.data.moderatedBy == request.auth.uid;
 
-      allow delete: if false;
+      // "Supprimer mon compte" in the settings.
+      allow delete: if ownsUser(userId);
 
       match /favorites/{listingId} {
         allow read: if ownsUser(userId) && hasActiveAccount();
@@ -369,7 +370,7 @@ service cloud.firestore {
         && request.resource.data.createdAt == resource.data.createdAt
         && request.resource.data.updatedAt == request.time;
 
-      allow delete: if false;
+      allow delete: if ownsUser(profileId);
     }
 
     match /listings/{listingId} {
@@ -480,11 +481,16 @@ service cloud.firestore {
     }
 
     match /conversations/{conversationId} {
-      allow read: if hasActiveAccount() && request.auth.uid in resource.data.participantIds;
+      // `resource == null` lets the app check that a conversation does not
+      // exist yet before the first message (no data is revealed).
+      allow get: if hasActiveAccount()
+        && (resource == null || request.auth.uid in resource.data.participantIds);
+      allow list: if hasActiveAccount() && request.auth.uid in resource.data.participantIds;
 
+      // The buyer starts it from a listing, or the seller from an offer.
       allow create: if hasActiveAccount()
         && validConversationContent()
-        && request.resource.data.buyerId == request.auth.uid
+        && request.auth.uid in [request.resource.data.buyerId, request.resource.data.sellerId]
         && request.resource.data.lastMessageSenderId == request.auth.uid
         && request.resource.data.createdAt == request.time
         && request.resource.data.updatedAt == request.time
@@ -505,6 +511,15 @@ service cloud.firestore {
         && request.resource.data.lastMessageSenderId == request.auth.uid
         && request.resource.data.lastMessageAt == request.time
         && request.resource.data.updatedAt == request.time;
+
+      // Read receipts: a participant may only set their own time in
+      // `lastReadAt` (a map uid -> timestamp).
+      allow update: if hasActiveAccount()
+        && request.auth.uid in resource.data.participantIds
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['lastReadAt'])
+        && request.resource.data.lastReadAt is map
+        && request.resource.data.lastReadAt.diff(resource.data.get('lastReadAt', {})).affectedKeys().hasOnly([request.auth.uid])
+        && request.resource.data.lastReadAt[request.auth.uid] == request.time;
 
       allow delete: if false;
 

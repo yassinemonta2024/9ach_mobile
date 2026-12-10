@@ -1,50 +1,117 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+import '../support/test_data.dart';
+
+import 'package:nineach/models/models.dart';
 import 'package:nineach/state/app_controller.dart';
 
+// Without Firebase, nobody is logged in: AppController.currentUserId is ''.
+const me = '';
+const other = 'other-user';
+
+ChatThread thread({
+  required String lastSender,
+  required DateTime lastAt,
+  Map<String, DateTime> readAt = const {},
+}) => ChatThread(
+  id: 't1',
+  listing: TestData.listings.first,
+  otherUser: TestData.listings.first.seller,
+  lastMessage: 'Salut',
+  lastMessageAt: lastAt,
+  lastMessageSenderId: lastSender,
+  lastReadAt: readAt,
+);
+
+Offer offer({required String status, required bool received}) => Offer(
+  id: 'o1',
+  listingId: 'calc',
+  listingTitle: 'Calculatrice',
+  sellerId: received ? me : other,
+  sellerName: 'Vendeur',
+  buyerId: received ? other : me,
+  buyerName: 'Sami',
+  amount: 40,
+  message: '',
+  status: status,
+  createdAt: DateTime(2026, 1, 1),
+  updatedAt: DateTime(2026, 1, 2),
+  received: received,
+);
+
 void main() {
-  group('AppController messaging', () {
-    test('threads are separate per conversation', () {
-      final controller = AppController();
-      final calc = controller.messagesIn('calc');
-      final laptop = controller.messagesIn('laptop');
+  final noon = DateTime(2026, 1, 1, 12);
 
-      expect(calc, isNotEmpty);
-      expect(laptop, isNotEmpty);
-      expect(calc.every((m) => m.conversationId == 'calc'), isTrue);
-      expect(
-        calc.map((m) => m.sentAt).toList(),
-        orderedEquals([...calc.map((m) => m.sentAt)]..sort()),
+  group('ChatThread.isUnreadFor', () {
+    test('a message from the other person after my last visit is unread', () {
+      expect(thread(lastSender: other, lastAt: noon).isUnreadFor(me), isTrue);
+    });
+
+    test('my own last message is never unread for me', () {
+      expect(thread(lastSender: me, lastAt: noon).isUnreadFor(me), isFalse);
+    });
+
+    test('opening the chat after the message makes it read', () {
+      final t = thread(
+        lastSender: other,
+        lastAt: noon,
+        readAt: {me: noon.add(const Duration(minutes: 1))},
       );
+      expect(t.isUnreadFor(me), isFalse);
+    });
+  });
+
+  group('AppController notifications', () {
+    test('lists new offers, answers and unread messages, newest first', () {
+      final app = AppController()
+        ..receivedOffers = [offer(status: 'pending', received: true)]
+        ..sentOffers = [offer(status: 'accepted', received: false)]
+        ..threads = [thread(lastSender: other, lastAt: noon)];
+
+      expect(app.unreadMessages, 1);
+      expect(app.notifications.map((n) => n.kind), [
+        NotificationKind.offerAnswered, // 2 Jan (answer time)
+        NotificationKind.message, // 1 Jan, 12:00
+        NotificationKind.offerReceived, // 1 Jan, 00:00
+      ]);
     });
 
-    test('sending adds a message from the current user', () {
-      final controller = AppController();
+    test('a pending offer I sent and a refused one I received are ignored', () {
+      final app = AppController()
+        ..sentOffers = [offer(status: 'pending', received: false)]
+        ..receivedOffers = [offer(status: 'refused', received: true)];
 
-      expect(controller.sendMessage('calc', '   '), isFalse);
-      expect(controller.sendMessage('calc', '  Salut  '), isTrue);
-      final last = controller.lastMessageIn('calc')!;
-      expect(last.text, 'Salut');
-      expect(last.senderId, controller.currentUserId);
-      expect(controller.sortedConversations.first.id, 'calc');
+      expect(app.notifications, isEmpty);
     });
 
-    test('unread counts only the other person and clear on read', () {
-      final controller = AppController();
+    test('"Tout lire" clears the badge', () {
+      final app = AppController()
+        ..receivedOffers = [offer(status: 'pending', received: true)];
 
-      expect(controller.unreadIn('calc'), 2);
-      controller.markConversationRead('calc');
-      expect(controller.unreadIn('calc'), 0);
+      expect(app.unreadNotifications, 1);
+      app.markNotificationsRead();
+      expect(app.unreadNotifications, 0);
     });
+  });
 
-    test('conversationFor creates one thread per listing', () {
-      final controller = AppController();
-      final lamp = controller.listingById('lamp')!;
+  group('AppController settings', () {
+    setUp(() => SharedPreferences.setMockInitialValues({}));
 
-      final first = controller.conversationFor(lamp);
-      final again = controller.conversationFor(lamp);
-      expect(identical(first, again), isTrue);
-      expect(first.person.id, lamp.seller.id);
-      expect(controller.messagesIn('lamp'), isEmpty);
+    test('campus and searches survive a restart', () async {
+      final first = AppController();
+      await first.loadSettings();
+      first
+        ..setCampus('Sousse')
+        ..saveSearch('livre')
+        ..toggleSavedSearch('vélo');
+      await Future<void>.delayed(Duration.zero);
+
+      final restarted = AppController();
+      await restarted.loadSettings();
+      expect(restarted.campus, 'Sousse');
+      expect(restarted.recentSearches, ['livre']);
+      expect(restarted.savedSearches, {'vélo'});
     });
   });
 }

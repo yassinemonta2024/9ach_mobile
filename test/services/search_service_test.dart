@@ -1,9 +1,11 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:nineach/data/local/mock_data.dart';
+
+import '../support/test_data.dart';
+
 import 'package:nineach/services/search_service.dart';
 
 void main() {
-  final listings = MockData.listings;
+  final listings = TestData.listings;
 
   test('search normalizes French accents and ignores unavailable listings', () {
     final results = MarketplaceSearch.search(

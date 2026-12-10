@@ -1,15 +1,15 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
-import 'package:nineach/core/firebase/firebase_services.dart';
+import 'package:nineach/data/listings.dart';
 import 'package:nineach/core/navigation/app_navigation.dart';
 import 'package:nineach/core/theme/app_theme.dart';
-import 'package:nineach/features/profile/incoming_offers_screen.dart';
-import 'package:nineach/features/profile/my_listings_screen.dart';
+import 'package:nineach/features/offers/received_offers_screen.dart';
+import 'package:nineach/features/listings/my_listings_screen.dart';
 import 'package:nineach/features/moderation/moderation_screen.dart';
 import 'package:nineach/features/reviews/review_screen.dart';
 import 'package:nineach/models/models.dart';
+import 'package:nineach/state/app_controller.dart';
 
 /// First-class marketplace activity: offers sent, offers received and a
 /// direct route to all of the signed-in user's listings.
@@ -18,130 +18,62 @@ class ActivityScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final user = _currentUser();
-    if (user == null) {
-      return const Scaffold(
-        body: Center(child: Text('Connecte-toi pour voir ton activité.')),
-      );
-    }
-    return StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-      stream: nineachFirestore
-          .collection('offers')
-          .where('buyerId', isEqualTo: user.uid)
-          .snapshots(),
-      builder: (context, sentSnapshot) =>
-          StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-            stream: nineachFirestore
-                .collection('offers')
-                .where('sellerId', isEqualTo: user.uid)
-                .snapshots(),
-            builder: (context, receivedSnapshot) {
-              if (sentSnapshot.hasError || receivedSnapshot.hasError) {
-                return const _ActivityPage(
-                  error: 'Impossible de charger ton activité. Réessaie dans un instant.',
-                );
-              }
-              if (!sentSnapshot.hasData || !receivedSnapshot.hasData) {
-                return const _ActivityPage(loading: true);
-              }
-              final offers = [
-                ...sentSnapshot.data!.docs.map(
-                  (doc) => ActivityOffer.fromFirestore(doc, user.uid),
-                ),
-                ...receivedSnapshot.data!.docs.map(
-                  (doc) => ActivityOffer.fromFirestore(doc, user.uid),
-                ),
-              ]..sort((a, b) => b.createdAt.compareTo(a.createdAt));
-              return _ActivityPage(offers: offers);
-            },
-          ),
-    );
-  }
-}
-
-User? _currentUser() {
-  try {
-    return FirebaseAuth.instance.currentUser;
-  } catch (_) {
-    return null;
-  }
-}
-
-class _ActivityPage extends StatelessWidget {
-  const _ActivityPage({
-    this.offers = const [],
-    this.loading = false,
-    this.error,
-  });
-
-  final List<ActivityOffer> offers;
-  final bool loading;
-  final String? error;
-
-  @override
-  Widget build(BuildContext context) {
-    final pendingReceived = offers
-        .where((offer) => offer.received && offer.status == 'pending')
+    final app = context.watch<AppController>();
+    final offers = [...app.sentOffers, ...app.receivedOffers]
+      ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    final pendingReceived = app.receivedOffers
+        .where((offer) => offer.status == 'pending')
         .length;
     return Scaffold(
       appBar: AppBar(title: const Text('Activité')),
-      body: loading
-          ? const Center(child: CircularProgressIndicator())
-          : error != null
-          ? Center(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Text(error!, textAlign: TextAlign.center),
+      body: ListView(
+        padding: const EdgeInsets.fromLTRB(20, 12, 20, 112),
+        children: [
+          const Text(
+            'Tout est ici',
+            style: TextStyle(fontSize: 24, fontWeight: FontWeight.w900),
+          ),
+          const SizedBox(height: 4),
+          const Text(
+            'Suis les offres envoyées, réponds à celles reçues et gère tes annonces.',
+            style: TextStyle(color: AppColors.muted),
+          ),
+          const SizedBox(height: 18),
+          _ActivityAction(
+            icon: Icons.handshake_outlined,
+            title: pendingReceived == 0
+                ? 'Offres reçues'
+                : '$pendingReceived offre${pendingReceived == 1 ? '' : 's'} à traiter',
+            subtitle: pendingReceived == 0
+                ? 'Voir et répondre aux propositions'
+                : 'Réponds avant que l’article ne parte',
+            onTap: () => go(context, const ReceivedOffersScreen()),
+          ),
+          const SizedBox(height: 10),
+          _ActivityAction(
+            icon: Icons.inventory_2_outlined,
+            title: 'Mes annonces',
+            subtitle: 'Disponibles, réservées et vendues',
+            onTap: () => go(context, const MyListingsScreen()),
+          ),
+          const _ModeratorEntry(),
+          const SizedBox(height: 26),
+          const Text(
+            'OFFRES RÉCENTES',
+            style: TextStyle(fontSize: 13, fontWeight: FontWeight.w900),
+          ),
+          const SizedBox(height: 10),
+          if (offers.isEmpty)
+            const _EmptyActivity()
+          else
+            ...offers.map(
+              (offer) => Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: _OfferCard(offer: offer),
               ),
-            )
-          : ListView(
-              padding: const EdgeInsets.fromLTRB(20, 12, 20, 112),
-              children: [
-                const Text(
-                  'Tout est ici',
-                  style: TextStyle(fontSize: 24, fontWeight: FontWeight.w900),
-                ),
-                const SizedBox(height: 4),
-                const Text(
-                  'Suis les offres envoyées, réponds à celles reçues et gère tes annonces.',
-                  style: TextStyle(color: AppColors.muted),
-                ),
-                const SizedBox(height: 18),
-                _ActivityAction(
-                  icon: Icons.handshake_outlined,
-                  title: pendingReceived == 0
-                      ? 'Offres reçues'
-                      : '$pendingReceived offre${pendingReceived == 1 ? '' : 's'} à traiter',
-                  subtitle: pendingReceived == 0
-                      ? 'Voir et répondre aux propositions'
-                      : 'Réponds avant que l’article ne parte',
-                  onTap: () => go(context, const IncomingOffersScreen()),
-                ),
-                const SizedBox(height: 10),
-                _ActivityAction(
-                  icon: Icons.inventory_2_outlined,
-                  title: 'Mes annonces',
-                  subtitle: 'Disponibles, réservées et vendues',
-                  onTap: () => go(context, const MyListingsScreen()),
-                ),
-                const _ModeratorEntry(),
-                const SizedBox(height: 26),
-                const Text(
-                  'OFFRES RÉCENTES',
-                  style: TextStyle(fontSize: 13, fontWeight: FontWeight.w900),
-                ),
-                const SizedBox(height: 10),
-                if (offers.isEmpty)
-                  const _EmptyActivity()
-                else
-                  ...offers.map(
-                    (offer) => Padding(
-                      padding: const EdgeInsets.only(bottom: 10),
-                      child: _ActivityOfferCard(offer: offer),
-                    ),
-                  ),
-              ],
             ),
+        ],
+      ),
     );
   }
 }
@@ -177,37 +109,22 @@ class _ModeratorEntry extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final user = _currentUser();
-    if (user == null) return const SizedBox.shrink();
-
-    return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
-      stream: nineachFirestore.collection('users').doc(user.uid).snapshots(),
-      builder: (context, snapshot) {
-        if (snapshot.hasError) {
-          return const ListTile(
-            title: Text('Impossible de vérifier l’accès à la modération.'),
-          );
-        }
-        if (!snapshot.hasData) return const SizedBox.shrink();
-
-        final access = AccountAccess.fromFirestore(snapshot.data?.data());
-        if (!access.isModerator) return const SizedBox.shrink();
-
-        return _ActivityAction(
-          icon: Icons.admin_panel_settings_outlined,
-          title: 'Modération',
-          subtitle: 'Traiter les signalements',
-          onTap: () => go(context, const ModerationScreen()),
-        );
-      },
+    if (!context.watch<AppController>().access.isModerator) {
+      return const SizedBox.shrink();
+    }
+    return _ActivityAction(
+      icon: Icons.admin_panel_settings_outlined,
+      title: 'Modération',
+      subtitle: 'Traiter les signalements',
+      onTap: () => go(context, const ModerationScreen()),
     );
   }
 }
 
-class _ActivityOfferCard extends StatelessWidget {
-  const _ActivityOfferCard({required this.offer});
+class _OfferCard extends StatelessWidget {
+  const _OfferCard({required this.offer});
 
-  final ActivityOffer offer;
+  final Offer offer;
 
   @override
   Widget build(BuildContext context) {
@@ -268,23 +185,30 @@ class _ActivityOfferCard extends StatelessWidget {
   }
 }
 
-class _ReviewAction extends StatelessWidget {
+/// "Laisser un avis" once the listing of an accepted offer is sold.
+class _ReviewAction extends StatefulWidget {
   const _ReviewAction({required this.offer});
 
-  final ActivityOffer offer;
+  final Offer offer;
+
+  @override
+  State<_ReviewAction> createState() => _ReviewActionState();
+}
+
+class _ReviewActionState extends State<_ReviewAction> {
+  // Created once (Chapitre 5 §7.5: no new request at every rebuild).
+  late final Stream<Listing?> _listing = watchListing(widget.offer.listingId);
 
   @override
   Widget build(BuildContext context) {
+    final offer = widget.offer;
     if (offer.listingId.isEmpty || offer.sellerId.isEmpty) {
       return const SizedBox.shrink();
     }
-    return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
-      stream: nineachFirestore
-          .collection('listings')
-          .doc(offer.listingId)
-          .snapshots(),
+    return StreamBuilder<Listing?>(
+      stream: _listing,
       builder: (context, snapshot) {
-        if (snapshot.data?.data()?['status'] != 'sold') {
+        if (snapshot.data?.status != ListingStatus.sold) {
           return const SizedBox.shrink();
         }
         return Align(
@@ -295,9 +219,7 @@ class _ReviewAction extends StatelessWidget {
               ReviewScreen.forTransaction(
                 listingId: offer.listingId,
                 sellerId: offer.sellerId,
-                sellerName:
-                    snapshot.data?.data()?['sellerName'] as String? ??
-                    offer.sellerName,
+                sellerName: snapshot.data?.seller.name ?? offer.sellerName,
                 offerId: offer.id,
               ),
             ),

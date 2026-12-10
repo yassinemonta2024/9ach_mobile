@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:provider/provider.dart';
 
 import 'package:nineach/features/onboarding/onboarding_screen.dart';
@@ -30,6 +31,9 @@ Future<void> _frames(WidgetTester tester, int ms) async {
 Finder get _logo => find.bySemanticsLabel('9ach! student marketplace');
 
 void main() {
+  // Settings are saved with shared_preferences: use an empty fake store.
+  setUp(() => SharedPreferences.setMockInitialValues({}));
+
   testWidgets('plays once, then opens the signed-out destination by 2.5 s', (
     tester,
   ) async {

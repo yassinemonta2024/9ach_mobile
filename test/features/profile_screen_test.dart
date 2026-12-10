@@ -1,15 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:provider/provider.dart';
 
 import 'package:nineach/core/theme/app_theme.dart';
-import 'package:nineach/data/local/mock_data.dart';
+
+import '../support/test_data.dart';
+
 import 'package:nineach/features/profile/profile_screen.dart';
 import 'package:nineach/features/shell/marketplace_shell.dart';
-import 'package:nineach/state/app_controller.dart';
 
 Widget _wrap(Widget home, {double textScale = 1}) => ChangeNotifierProvider(
-  create: (_) => AppController(),
+  create: (_) => testController(),
   child: MaterialApp(
     theme: AppTheme.light(),
     builder: (context, child) => MediaQuery(
@@ -34,11 +36,16 @@ void _size(WidgetTester tester, double width, [double height = 844]) {
 }
 
 void main() {
+  // Settings are saved with shared_preferences: use an empty fake store.
+  setUp(() => SharedPreferences.setMockInitialValues({}));
+
   testWidgets('owner profile shows identity, actions, tabs and shortcuts', (
     tester,
   ) async {
     _size(tester, 390);
-    await tester.pumpWidget(_wrap(const ProfileScreen()));
+    await tester.pumpWidget(
+      _wrap(const ProfilePage(user: TestData.me, mine: true)),
+    );
     await tester.pumpAndSettle();
 
     expect(find.text('Yassine Saidi'), findsOneWidget);
@@ -52,7 +59,6 @@ void main() {
     for (final tab in ['Aperçu', 'Annonces', 'Avis', 'À propos']) {
       expect(find.widgetWithText(Tab, tab), findsOneWidget);
     }
-    expect(find.byTooltip('Changer la photo de profil'), findsOneWidget);
 
     await tester.scrollUntilVisible(
       find.text('Raccourcis'),
@@ -76,14 +82,11 @@ void main() {
 
   testWidgets('public profile hides owner-only controls', (tester) async {
     _size(tester, 390);
-    await tester.pumpWidget(
-      _wrap(const ProfilePage(user: MockData.hana)),
-    );
+    await tester.pumpWidget(_wrap(const ProfilePage(user: TestData.hana)));
     await tester.pumpAndSettle();
 
     expect(find.text('Contacter'), findsOneWidget);
     expect(find.text('Modifier le profil'), findsNothing);
-    expect(find.byTooltip('Changer la photo de profil'), findsNothing);
     expect(find.text('Raccourcis'), findsNothing);
 
     await tester.scrollUntilVisible(
@@ -104,7 +107,9 @@ void main() {
     tester,
   ) async {
     _size(tester, 390);
-    await tester.pumpWidget(_wrap(const ProfileScreen()));
+    await tester.pumpWidget(
+      _wrap(const ProfilePage(user: TestData.me, mine: true)),
+    );
     await tester.pumpAndSettle();
 
     await tester.tap(find.widgetWithText(Tab, 'Annonces'));
@@ -118,7 +123,8 @@ void main() {
 
     await tester.tap(find.widgetWithText(Tab, 'À propos'));
     await tester.pumpAndSettle();
-    expect(find.text('Présentation'), findsOneWidget);
+    // No bio written: no invented "Présentation" text.
+    expect(find.text('Présentation'), findsNothing);
     expect(find.text('Études'), findsOneWidget);
   });
 
@@ -127,7 +133,12 @@ void main() {
       tester,
     ) async {
       _size(tester, width, 900);
-      await tester.pumpWidget(_wrap(const ProfileScreen(), textScale: scale));
+      await tester.pumpWidget(
+        _wrap(
+          const ProfilePage(user: TestData.me, mine: true),
+          textScale: scale,
+        ),
+      );
       await tester.pumpAndSettle();
       // Scroll through the whole overview; any RenderFlex overflow fails.
       for (var i = 0; i < 8; i++) {
@@ -156,6 +167,7 @@ void main() {
     }
     await tester.tap(find.bySemanticsLabel('Profil'));
     await tester.pumpAndSettle();
-    expect(find.text('Yassine Saidi'), findsOneWidget);
+    // Nobody is logged in during widget tests.
+    expect(find.text('Connecte-toi pour voir ton profil'), findsOneWidget);
   });
 }

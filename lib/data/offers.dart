@@ -3,9 +3,30 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
-import 'package:nineach/core/firebase/firebase_services.dart';
+import 'package:nineach/core/firebase/firestore_database.dart';
 import 'package:nineach/data/auth.dart';
-import 'package:nineach/services/offer_transition.dart';
+import 'package:nineach/models/models.dart';
+import 'package:nineach/services/offer_status_rules.dart';
+
+/// Listens to the offers I sent (as a buyer).
+Stream<List<Offer>> watchSentOffers(String userId) =>
+    _watchOffers('buyerId', userId);
+
+/// Listens to the offers I received (as a seller).
+Stream<List<Offer>> watchReceivedOffers(String userId) =>
+    _watchOffers('sellerId', userId);
+
+Stream<List<Offer>> _watchOffers(String field, String userId) {
+  return nineachFirestore
+      .collection('offers')
+      .where(field, isEqualTo: userId)
+      .snapshots()
+      .map(
+        (snapshot) => snapshot.docs
+            .map((doc) => Offer.fromJson({...doc.data(), 'id': doc.id}, userId))
+            .toList(),
+      );
+}
 
 Future<void> sendOffer({
   required String listingId,

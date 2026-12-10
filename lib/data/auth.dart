@@ -6,7 +6,7 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
-import 'package:nineach/core/firebase/firebase_services.dart';
+import 'package:nineach/core/firebase/firestore_database.dart';
 import 'package:nineach/models/models.dart';
 
 /// Logs the user in with an e-mail and a password.
@@ -100,6 +100,65 @@ Future<void> sendPasswordReset(String email) async {
   }
 }
 
+/// My public profile (`publicProfiles/{uid}`), to fill the edit form.
+Future<Map<String, dynamic>> fetchMyProfile() async {
+  final user = FirebaseAuth.instance.currentUser;
+  if (user == null) throw const AuthException('Connecte-toi d’abord.');
+  final doc = await nineachFirestore
+      .collection('publicProfiles')
+      .doc(user.uid)
+      .get();
+  return doc.data() ?? {};
+}
+
+/// Saves my profile everywhere it is shown, in one batch:
+/// - `users/{uid}` (private) and `publicProfiles/{uid}` (public);
+/// - my listings, which keep a copy of my name, field and location.
+Future<void> updateMyProfile({
+  required String displayName,
+  required String school,
+  required String field,
+  required String location,
+}) async {
+  final user = FirebaseAuth.instance.currentUser;
+  if (user == null) throw const AuthException('Connecte-toi d’abord.');
+  final name = displayName.trim();
+  final now = FieldValue.serverTimestamp();
+  final db = nineachFirestore;
+  try {
+    final myListings = await db
+        .collection('listings')
+        .where('sellerId', isEqualTo: user.uid)
+        .get();
+    final batch = db.batch()
+      ..update(db.collection('users').doc(user.uid), {
+        'displayName': name,
+        'school': school.trim(),
+        'field': field.trim(),
+        'updatedAt': now,
+      })
+      ..update(db.collection('publicProfiles').doc(user.uid), {
+        'displayName': name,
+        'school': school.trim(),
+        'field': field.trim(),
+        'location': location.trim(),
+        'updatedAt': now,
+      });
+    for (final listing in myListings.docs) {
+      batch.update(listing.reference, {
+        'sellerName': name,
+        'sellerField': field.trim(),
+        'location': location.trim(),
+        'updatedAt': now,
+      });
+    }
+    await batch.commit();
+    await user.updateDisplayName(name);
+  } on FirebaseException catch (error) {
+    throw AuthException('Profil non enregistré (${error.code}). Réessaie.');
+  }
+}
+
 /// The user's name, or "Membre 9ach" when they have none.
 String displayNameOf(User user) {
   final name = user.displayName?.trim() ?? '';
@@ -108,6 +167,45 @@ String displayNameOf(User user) {
 
 /// Logs the user out.
 Future<void> signOut() => FirebaseAuth.instance.signOut();
+
+/// Deletes the account: my listings, my profiles, then the login itself.
+/// Firebase asks for the password again before such a sensitive action.
+Future<void> deleteAccount(String password) async {
+  final user = FirebaseAuth.instance.currentUser;
+  final email = user?.email;
+  if (user == null || email == null) {
+    throw const AuthException('Connecte-toi pour supprimer ton compte.');
+  }
+  if (isSeedDemoEmail(email)) {
+    throw const AuthException(
+      'Le compte de démonstration ne peut pas être supprimé.',
+    );
+  }
+  try {
+    await user.reauthenticateWithCredential(
+      EmailAuthProvider.credential(email: email, password: password),
+    );
+    final db = nineachFirestore;
+    final myListings = await db
+        .collection('listings')
+        .where('sellerId', isEqualTo: user.uid)
+        .get();
+    final batch = db.batch();
+    for (final listing in myListings.docs) {
+      batch.delete(listing.reference);
+    }
+    batch.delete(db.collection('publicProfiles').doc(user.uid));
+    batch.delete(db.collection('users').doc(user.uid));
+    await batch.commit();
+    await user.delete();
+  } on FirebaseAuthException catch (error) {
+    throw AuthException(authErrorMessageForCode(error.code));
+  } on FirebaseException {
+    throw const AuthException(
+      'Suppression impossible. Vérifie ta connexion puis réessaie.',
+    );
+  }
+}
 
 /// Error with a message that can be shown to the user (in a SnackBar).
 class AuthException implements Exception {

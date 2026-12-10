@@ -3,24 +3,10 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
-import 'package:nineach/core/firebase/firebase_services.dart';
+import 'package:nineach/core/firebase/firestore_database.dart';
 import 'package:nineach/data/auth.dart';
 import 'package:nineach/models/models.dart';
-import 'package:nineach/services/listing_transition.dart';
-
-/// Reads the active listings once (newest first).
-Future<List<Listing>> fetchActiveListings() async {
-  final snapshot = await nineachFirestore
-      .collection('listings')
-      .where('status', isEqualTo: 'active')
-      .orderBy('publishedAt', descending: true)
-      .limit(180)
-      .get();
-
-  return snapshot.docs
-      .map((doc) => Listing.fromJson({...doc.data(), 'id': doc.id}))
-      .toList();
-}
+import 'package:nineach/services/listing_status_rules.dart';
 
 /// Listens to the active listings: gives a new list each time one changes.
 Stream<List<Listing>> watchActiveListings() {
@@ -37,6 +23,26 @@ Stream<List<Listing>> watchActiveListings() {
       );
 }
 
+/// Reads one listing (any status), or null if it was deleted.
+Future<Listing?> fetchListing(String listingId) async {
+  final doc = await nineachFirestore
+      .collection('listings')
+      .doc(listingId)
+      .get();
+  final data = doc.data();
+  return data == null ? null : Listing.fromJson({...data, 'id': doc.id});
+}
+
+/// Listens to one listing, e.g. to show "Réservé" / "Vendu" live in a chat.
+Stream<Listing?> watchListing(String listingId) {
+  return nineachFirestore.collection('listings').doc(listingId).snapshots().map(
+    (doc) {
+      final data = doc.data();
+      return data == null ? null : Listing.fromJson({...data, 'id': doc.id});
+    },
+  );
+}
+
 Future<void> createListing({
   required String title,
   required String description,
@@ -50,6 +56,20 @@ Future<void> createListing({
     throw const AuthException('Connecte-toi pour publier une annonce.');
   }
 
+  // The seller's field and location come from their public profile.
+  final profile =
+      (await nineachFirestore.collection('publicProfiles').doc(user.uid).get())
+          .data();
+  String fromProfile(String key) {
+    final value = profile?[key];
+    if (value is String && value.trim().isNotEmpty) return value.trim();
+    throw const AuthException(
+      'Complète ton profil (filière et localisation) avant de publier.',
+    );
+  }
+
+  final location = fromProfile('location');
+
   // Chapitre 5 §4/§6: build the Dart model, then save its toJson() map.
   final listing = Listing(
     id: '',
@@ -59,14 +79,14 @@ Future<void> createListing({
     price: priceTnd,
     category: category,
     condition: condition,
-    location: 'Campus',
+    location: location,
     seller: UserProfile(
       id: user.uid,
       name: displayNameOf(user),
       initials: '',
       school: '',
-      field: 'Membre 9ach',
-      location: 'Campus',
+      field: fromProfile('field'),
+      location: location,
     ),
   );
   await nineachFirestore.collection('listings').add({

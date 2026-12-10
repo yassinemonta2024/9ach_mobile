@@ -4,7 +4,7 @@ import 'package:nineach/models/models.dart';
 void main() {
   group('AccountAccess', () {
     test('keeps legacy profiles active members', () {
-      final access = AccountAccess.fromFirestore(const {});
+      final access = AccountAccess.fromJson(const {});
 
       expect(access.role, AccountRole.member);
       expect(access.status, AccountStatus.active);
@@ -13,7 +13,7 @@ void main() {
     });
 
     test('recognises a server-managed moderator role', () {
-      final access = AccountAccess.fromFirestore(const {
+      final access = AccountAccess.fromJson(const {
         'role': 'moderator',
         'accountStatus': 'active',
       });
@@ -23,7 +23,7 @@ void main() {
     });
 
     test('suspension wins over any role', () {
-      final access = AccountAccess.fromFirestore(const {
+      final access = AccountAccess.fromJson(const {
         'role': 'moderator',
         'accountStatus': 'suspended',
       });

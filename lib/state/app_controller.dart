@@ -2,39 +2,98 @@ import 'dart:async';
 
 import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 
-import 'package:nineach/data/listings.dart';
+import 'package:nineach/data/chat.dart';
 import 'package:nineach/data/favorites.dart';
-import 'package:nineach/data/local/mock_data.dart';
+import 'package:nineach/data/listings.dart';
+import 'package:nineach/data/moderation.dart';
+import 'package:nineach/data/offers.dart';
 import 'package:nineach/models/models.dart';
 
+/// Data shared by several screens (Chapitre 4 §7 – Provider).
+///
+/// - settings saved on the phone (campus, searches…);
+/// - live Firestore data: listings, favorites, my conversations, my offers.
 class AppController extends ChangeNotifier {
-  ThemeMode themeMode = ThemeMode.light;
+  // ---------- Settings (saved on the phone with shared_preferences) ----------
   bool onboardingDone = false;
   String campus = 'El Manar';
-  final Set<String> favorites = {'calc'};
-  final List<Listing> listings = [...MockData.listings];
+  final List<String> recentSearches = [];
+  final Set<String> savedSearches = {};
+  DateTime notificationsSeenAt = DateTime(0);
+  bool _settingsLoaded = false;
+
+  /// Reads the saved settings. Called once by the splash screen.
+  Future<void> loadSettings() async {
+    if (_settingsLoaded) return;
+    _settingsLoaded = true;
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      onboardingDone = prefs.getBool('onboardingDone') ?? false;
+      campus = prefs.getString('campus') ?? campus;
+      recentSearches.addAll(prefs.getStringList('recentSearches') ?? []);
+      savedSearches.addAll(prefs.getStringList('savedSearches') ?? []);
+      notificationsSeenAt = DateTime.fromMillisecondsSinceEpoch(
+        prefs.getInt('notificationsSeenAt') ?? 0,
+      );
+      notifyListeners();
+    } catch (_) {
+      // No storage (e.g. widget tests): keep the default values.
+    }
+  }
+
+  Future<void> _save() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      await prefs.setBool('onboardingDone', onboardingDone);
+      await prefs.setString('campus', campus);
+      await prefs.setStringList('recentSearches', recentSearches);
+      await prefs.setStringList('savedSearches', savedSearches.toList());
+      await prefs.setInt(
+        'notificationsSeenAt',
+        notificationsSeenAt.millisecondsSinceEpoch,
+      );
+    } catch (_) {
+      // Not saved: the value still works until the app is closed.
+    }
+  }
+
+  void finishOnboarding() {
+    onboardingDone = true;
+    notifyListeners();
+    _save();
+  }
+
+  void setCampus(String value) {
+    campus = value;
+    notifyListeners();
+    _save();
+  }
+
+  void saveSearch(String value) {
+    if (value.isEmpty) return;
+    recentSearches
+      ..remove(value)
+      ..insert(0, value);
+    if (recentSearches.length > 10) recentSearches.removeLast();
+    notifyListeners();
+    _save();
+  }
+
+  void toggleSavedSearch(String value) {
+    final term = value.trim();
+    if (term.isEmpty) return;
+    if (!savedSearches.add(term)) savedSearches.remove(term);
+    notifyListeners();
+    _save();
+  }
+
+  // ---------- Listings ----------
+  /// Active listings, filled live from Firestore by startFirestoreStreams().
+  final List<Listing> listings = [];
   bool catalogLoading = false;
   String? catalogError;
-  StreamSubscription<List<Listing>>? _catalogSubscription;
-  StreamSubscription<Set<String>>? _favoritesSubscription;
-  String? _favoritesUserId;
-  final List<String> recentSearches = ['calculatrice', 'chaise bureau'];
-  final List<Conversation> conversations = [
-    ...MockData.conversations(),
-  ];
-  final List<ChatMessage> _messages = MockData.messages(
-    DateTime.now(),
-  );
-  final List<AppNotification> notifications = [
-    AppNotification(
-      id: 'welcome',
-      title: 'Bienvenue sur 9ach!',
-      body: 'Découvre les bonnes affaires disponibles sur ton campus.',
-      createdAt: DateTime.now(),
-    ),
-  ];
-  final Set<String> savedSearches = {};
 
   Listing? listingById(String id) {
     for (final listing in listings) {
@@ -43,201 +102,181 @@ class AppController extends ChangeNotifier {
     return null;
   }
 
-  Future<void> loadFirestoreCatalog() async {
-    if (catalogLoading) return;
-    catalogLoading = true;
-    catalogError = null;
-    notifyListeners();
-    try {
-      final remoteListings = await fetchActiveListings();
-      listings
-        ..clear()
-        ..addAll(remoteListings);
-    } catch (_) {
-      catalogError = 'Impossible de charger les annonces. Réessaie.';
-    } finally {
-      catalogLoading = false;
-      notifyListeners();
-    }
-  }
-
-  /// Keeps the public feed aligned with Firestore. In particular, reserved and
-  /// sold listings disappear from discovery as soon as their status changes.
-  void startFirestoreCatalogStream() {
-    if (_catalogSubscription != null) return;
-    catalogLoading = true;
-    catalogError = null;
-    notifyListeners();
-    _catalogSubscription = watchActiveListings().listen(
-      (remoteListings) {
-        listings
-          ..clear()
-          ..addAll(remoteListings);
-        catalogLoading = false;
-        catalogError = null;
-        notifyListeners();
-      },
-      onError: (_, _) {
-        catalogLoading = false;
-        catalogError = 'Impossible de charger les annonces. Réessaie.';
-        notifyListeners();
-      },
-    );
-  }
-
-  @override
-  void dispose() {
-    _catalogSubscription?.cancel();
-    _favoritesSubscription?.cancel();
-    super.dispose();
-  }
-
-  void finishOnboarding() {
-    onboardingDone = true;
-    notifyListeners();
-  }
-
-  void toggleTheme(bool dark) {
-    themeMode = dark ? ThemeMode.dark : ThemeMode.light;
-    notifyListeners();
-  }
-
-  void setCampus(String value) {
-    campus = value;
-    notifyListeners();
-  }
-
-  void startFirestoreFavoritesStream() {
-    final userId = currentUserId;
-    if (_favoritesUserId == userId) return;
-    _favoritesSubscription?.cancel();
-    _favoritesUserId = userId;
-    _favoritesSubscription = watchFavoriteIds(userId).listen((remoteIds) {
-      favorites
-        ..clear()
-        ..addAll(remoteIds);
-      notifyListeners();
-    });
-  }
+  // ---------- Favorites ----------
+  final Set<String> favorites = {};
 
   Future<void> toggleFavorite(String id) async {
     final wasSaved = favorites.contains(id);
-    if (wasSaved) {
-      favorites.remove(id);
-    } else {
-      favorites.add(id);
-    }
+    wasSaved ? favorites.remove(id) : favorites.add(id);
     notifyListeners();
     try {
       await setFavorite(listingId: id, saved: !wasSaved);
     } catch (_) {
-      if (wasSaved) {
-        favorites.add(id);
-      } else {
-        favorites.remove(id);
-      }
+      // Undo: the change was not saved.
+      wasSaved ? favorites.add(id) : favorites.remove(id);
       notifyListeners();
     }
   }
 
-  void saveSearch(String value) {
-    if (value.isNotEmpty) {
-      recentSearches.remove(value);
-      recentSearches.insert(0, value);
-      notifyListeners();
-    }
-  }
+  // ---------- My account (role, suspension) ----------
+  AccountAccess access = const AccountAccess(
+    role: AccountRole.member,
+    status: AccountStatus.active,
+  );
+  bool accessLoaded = false;
 
-  void toggleSavedSearch(String value) {
-    if (value.trim().isEmpty) return;
-    if (!savedSearches.add(value.trim())) savedSearches.remove(value.trim());
-    notifyListeners();
-  }
+  // ---------- Conversations and offers ----------
+  List<ChatThread> threads = [];
+  bool threadsLoaded = false;
+  List<Offer> sentOffers = [];
+  List<Offer> receivedOffers = [];
 
+  /// The logged-in user's id, or '' when nobody is logged in.
   String get currentUserId {
     try {
-      return FirebaseAuth.instance.currentUser?.uid ??
-          MockData.me.id;
+      return FirebaseAuth.instance.currentUser?.uid ?? '';
     } catch (_) {
-      return MockData.me.id;
+      return ''; // Firebase not started (widget tests).
     }
   }
 
-  /// Messages of one conversation, oldest first.
-  List<ChatMessage> messagesIn(String conversationId) =>
-      _messages.where((m) => m.conversationId == conversationId).toList()
-        ..sort((a, b) => a.sentAt.compareTo(b.sentAt));
+  /// Number of conversations with a message I have not read (tab badge).
+  int get unreadMessages =>
+      threads.where((t) => t.isUnreadFor(currentUserId)).length;
 
-  ChatMessage? lastMessageIn(String conversationId) {
-    final thread = messagesIn(conversationId);
-    return thread.isEmpty ? null : thread.last;
+  /// Built from the live data: new offers, answers to my offers, new messages.
+  List<AppNotification> get notifications {
+    final list = <AppNotification>[
+      for (final offer in receivedOffers)
+        if (offer.status == 'pending')
+          AppNotification(
+            id: 'offer-${offer.id}',
+            kind: NotificationKind.offerReceived,
+            title: 'Nouvelle offre',
+            body:
+                '${offer.buyerName} propose ${offer.amount.toStringAsFixed(0)} DT pour « ${offer.listingTitle} ».',
+            createdAt: offer.createdAt,
+            listingId: offer.listingId,
+          ),
+      for (final offer in sentOffers)
+        if (offer.status != 'pending')
+          AppNotification(
+            id: 'answer-${offer.id}',
+            kind: NotificationKind.offerAnswered,
+            title: offer.status == 'accepted'
+                ? 'Offre acceptée 🎉'
+                : 'Offre refusée',
+            body:
+                'Ton offre de ${offer.amount.toStringAsFixed(0)} DT pour « ${offer.listingTitle} ».',
+            createdAt: offer.updatedAt,
+            listingId: offer.listingId,
+          ),
+      for (final thread in threads)
+        if (thread.isUnreadFor(currentUserId))
+          AppNotification(
+            id: 'message-${thread.id}',
+            kind: NotificationKind.message,
+            title: 'Message de ${thread.otherUser.name}',
+            body: thread.lastMessage,
+            createdAt: thread.lastMessageAt,
+            listingId: thread.listing.id,
+            thread: thread,
+          ),
+    ];
+    list.sort((a, b) => b.createdAt.compareTo(a.createdAt));
+    return list;
   }
 
-  int unreadIn(String conversationId) => _messages
-      .where(
-        (m) =>
-            m.conversationId == conversationId &&
-            m.senderId != currentUserId &&
-            !m.read,
-      )
+  int get unreadNotifications => notifications
+      .where((n) => n.createdAt.isAfter(notificationsSeenAt))
       .length;
 
-  /// Conversations sorted by most recent activity.
-  List<Conversation> get sortedConversations {
-    DateTime latest(Conversation c) =>
-        lastMessageIn(c.id)?.sentAt ?? DateTime.fromMillisecondsSinceEpoch(0);
-    return [...conversations]..sort((a, b) => latest(b).compareTo(latest(a)));
-  }
-
-  /// Returns the conversation about [listing], creating it if needed.
-  Conversation conversationFor(Listing listing) {
-    for (final c in conversations) {
-      if (c.id == listing.id) return c;
-    }
-    final created = Conversation(
-      id: listing.id,
-      person: listing.seller,
-      listing: listing,
-    );
-    conversations.add(created);
-    return created;
-  }
-
-  void markConversationRead(String conversationId) {
-    var changed = false;
-    for (var i = 0; i < _messages.length; i++) {
-      final m = _messages[i];
-      if (m.conversationId == conversationId &&
-          m.senderId != currentUserId &&
-          !m.read) {
-        _messages[i] = m.copyWith(read: true);
-        changed = true;
-      }
-    }
-    if (changed) notifyListeners();
-  }
-
-  bool sendMessage(String conversationId, String text) {
-    final body = text.trim();
-    if (body.isEmpty) return false;
-    _messages.add(
-      ChatMessage(
-        id: DateTime.now().microsecondsSinceEpoch.toString(),
-        conversationId: conversationId,
-        senderId: currentUserId,
-        text: body,
-        sentAt: DateTime.now(),
-        read: true,
-      ),
-    );
-    notifyListeners();
-    return true;
-  }
-
   void markNotificationsRead() {
-    for (var index = 0; index < notifications.length; index++) {
-      notifications[index] = notifications[index].copyWith(read: true);
-    }
+    notificationsSeenAt = DateTime.now();
     notifyListeners();
+    _save();
+  }
+
+  // ---------- Live Firestore streams ----------
+  final List<StreamSubscription<Object?>> _subscriptions = [];
+  String? _streamsUserId;
+
+  /// Starts listening to everything of the logged-in user. Called by the
+  /// shell after login; does nothing if already started for this user.
+  void startFirestoreStreams() {
+    final userId = currentUserId;
+    if (_streamsUserId == userId) return;
+    stopFirestoreStreams();
+    _streamsUserId = userId;
+    catalogLoading = true;
+    catalogError = null;
+
+    _subscriptions.addAll([
+      // Reserved and sold listings leave the feed as soon as they change.
+      watchActiveListings().listen(
+        (remote) {
+          listings
+            ..clear()
+            ..addAll(remote);
+          catalogLoading = false;
+          catalogError = null;
+          notifyListeners();
+        },
+        onError: (_) {
+          catalogLoading = false;
+          catalogError = 'Impossible de charger les annonces. Réessaie.';
+          notifyListeners();
+        },
+      ),
+      watchFavoriteIds(userId).listen((ids) {
+        favorites
+          ..clear()
+          ..addAll(ids);
+        notifyListeners();
+      }, onError: (_) {}),
+      watchMyAccess(userId).listen((value) {
+        access = value;
+        accessLoaded = true;
+        notifyListeners();
+      }, onError: (_) {}),
+      watchThreads().listen((list) {
+        threads = list;
+        threadsLoaded = true;
+        notifyListeners();
+      }, onError: (_) {}),
+      watchSentOffers(userId).listen((list) {
+        sentOffers = list;
+        notifyListeners();
+      }, onError: (_) {}),
+      watchReceivedOffers(userId).listen((list) {
+        receivedOffers = list;
+        notifyListeners();
+      }, onError: (_) {}),
+    ]);
+    notifyListeners();
+  }
+
+  /// Called on logout, so the next user does not see these data.
+  void stopFirestoreStreams() {
+    for (final subscription in _subscriptions) {
+      subscription.cancel();
+    }
+    _subscriptions.clear();
+    _streamsUserId = null;
+    threads = [];
+    threadsLoaded = false;
+    accessLoaded = false;
+    access = const AccountAccess(
+      role: AccountRole.member,
+      status: AccountStatus.active,
+    );
+    sentOffers = [];
+    receivedOffers = [];
+  }
+
+  @override
+  void dispose() {
+    stopFirestoreStreams();
+    super.dispose();
   }
 }

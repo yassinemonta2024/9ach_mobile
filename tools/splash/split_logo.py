@@ -1,6 +1,6 @@
 """Split the 9ach! logo bitmap into pixel-exact animation layers.
 
-Usage: python tools/splash/split_logo.py assets/images/nineach_logo.png assets/images/splash
+Usage: python tools/splash/split_logo.py tools/splash/source/nineach_logo.png assets/images/splash
 
 Requires Pillow and numpy. Every pixel of a layer is copied unchanged from
 the source; layers never overlap, so stacking them reproduces the logo.

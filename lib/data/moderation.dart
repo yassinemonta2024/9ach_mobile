@@ -3,9 +3,19 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 
-import 'package:nineach/core/firebase/firebase_services.dart';
+import 'package:nineach/core/firebase/firestore_database.dart';
 import 'package:nineach/data/auth.dart';
 import 'package:nineach/models/models.dart';
+
+/// Listens to my role and account status (`users/{uid}`): moderator?
+/// suspended?
+Stream<AccountAccess> watchMyAccess(String uid) {
+  return nineachFirestore
+      .collection('users')
+      .doc(uid)
+      .snapshots()
+      .map((doc) => AccountAccess.fromJson(doc.data()));
+}
 
 /// Listens to the reports that are still open, newest first.
 Stream<List<ModerationReport>> watchOpenReports() {
@@ -15,7 +25,9 @@ Stream<List<ModerationReport>> watchOpenReports() {
       .snapshots()
       .map((snapshot) {
         final reports = snapshot.docs
-            .map(ModerationReport.fromFirestore)
+            .map(
+              (doc) => ModerationReport.fromJson({...doc.data(), 'id': doc.id}),
+            )
             .toList();
         reports.sort((a, b) => b.createdAt.compareTo(a.createdAt));
         return reports;

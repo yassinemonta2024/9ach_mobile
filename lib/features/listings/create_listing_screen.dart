@@ -1,6 +1,5 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
-import 'package:provider/provider.dart';
 
 import 'package:nineach/core/theme/app_theme.dart';
 import 'package:nineach/core/utils/formatters.dart';
@@ -9,7 +8,6 @@ import 'package:nineach/data/auth.dart';
 import 'package:nineach/data/categories.dart';
 import 'package:nineach/data/listings.dart';
 import 'package:nineach/models/models.dart';
-import 'package:nineach/state/app_controller.dart';
 import 'package:nineach/shared/widgets/action_feedback.dart';
 
 class CreateListingScreen extends StatefulWidget {
@@ -195,8 +193,7 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
         imageUrl: image,
       );
       if (!mounted) return;
-      await context.read<AppController>().loadFirestoreCatalog();
-      if (!mounted) return;
+      // No reload needed: the feed listens to Firestore and updates itself.
       showActionFeedback(
         context,
         message: 'Ton annonce est maintenant en ligne.',

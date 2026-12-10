@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 
 import 'package:nineach/core/theme/app_theme.dart';
 import 'package:nineach/data/profile.dart';
-import 'package:nineach/features/profile/widgets/profile_ui.dart';
+import 'package:nineach/features/profile/widgets/profile_components.dart';
 import 'package:nineach/models/models.dart';
 import 'package:nineach/shared/widgets/press_scale.dart';
 
@@ -23,8 +23,6 @@ class ProfileHeader extends StatelessWidget {
     required this.onTopAction,
     required this.onPrimary,
     required this.onShare,
-    required this.onMore,
-    required this.onChangePhoto,
   });
 
   final UserProfile user;
@@ -34,8 +32,6 @@ class ProfileHeader extends StatelessWidget {
   final VoidCallback onTopAction;
   final VoidCallback onPrimary;
   final VoidCallback onShare;
-  final VoidCallback onMore;
-  final VoidCallback onChangePhoto;
 
   @override
   Widget build(BuildContext context) {
@@ -82,26 +78,10 @@ class ProfileHeader extends StatelessWidget {
                     ],
                   ),
                 ),
-                if (mine)
-                  Positioned(
-                    right: 12,
-                    top: coverHeight - 52,
-                    child: _CoverControl(
-                      icon: Icons.photo_camera_outlined,
-                      tooltip: 'Changer la photo de couverture',
-                      onTap: onChangePhoto,
-                      size: 36,
-                    ),
-                  ),
                 Positioned(
                   left: ProfileStyle.pagePadding,
                   top: coverHeight - avatar * .45,
-                  child: _ProfileAvatar(
-                    user: user,
-                    size: avatar,
-                    mine: mine,
-                    onChangePhoto: onChangePhoto,
-                  ),
+                  child: _ProfileAvatar(user: user, size: avatar),
                 ),
               ],
             ),
@@ -119,7 +99,6 @@ class ProfileHeader extends StatelessWidget {
                     narrow: narrow,
                     onPrimary: onPrimary,
                     onShare: onShare,
-                    onMore: onMore,
                   ),
                 ],
               ),
@@ -216,13 +195,13 @@ class _CoverControl extends StatelessWidget {
     required this.icon,
     required this.tooltip,
     required this.onTap,
-    this.size = 44,
   });
+
+  static const size = 44.0;
 
   final IconData icon;
   final String tooltip;
   final VoidCallback onTap;
-  final double size;
 
   @override
   Widget build(BuildContext context) => PressScale(
@@ -270,89 +249,35 @@ class _CoverControl extends StatelessWidget {
 }
 
 class _ProfileAvatar extends StatelessWidget {
-  const _ProfileAvatar({
-    required this.user,
-    required this.size,
-    required this.mine,
-    required this.onChangePhoto,
-  });
+  const _ProfileAvatar({required this.user, required this.size});
 
   final UserProfile user;
   final double size;
-  final bool mine;
-  final VoidCallback onChangePhoto;
 
   @override
-  Widget build(BuildContext context) => SizedBox.square(
-    dimension: size,
-    child: Stack(
-      clipBehavior: Clip.none,
-      children: [
-        Semantics(
-          image: true,
-          label: 'Photo de profil de ${user.name}',
-          excludeSemantics: true,
-          child: Container(
-            width: size,
-            height: size,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              color: AppColors.accentSoft,
-              shape: BoxShape.circle,
-              border: Border.all(color: Colors.white, width: 4),
-              boxShadow: ProfileStyle.avatarShadow,
-            ),
-            child: Text(
-              user.initials,
-              style: TextStyle(
-                color: AppColors.deep,
-                fontWeight: FontWeight.w800,
-                letterSpacing: -0.5,
-                fontSize: size * .32,
-              ),
-            ),
-          ),
+  Widget build(BuildContext context) => Semantics(
+    image: true,
+    label: 'Photo de profil de ${user.name}',
+    excludeSemantics: true,
+    child: Container(
+      width: size,
+      height: size,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: AppColors.accentSoft,
+        shape: BoxShape.circle,
+        border: Border.all(color: Colors.white, width: 4),
+        boxShadow: ProfileStyle.avatarShadow,
+      ),
+      child: Text(
+        user.initials,
+        style: TextStyle(
+          color: AppColors.deep,
+          fontWeight: FontWeight.w800,
+          letterSpacing: -0.5,
+          fontSize: size * .32,
         ),
-        if (mine)
-          Positioned(
-            right: -8,
-            bottom: -6,
-            child: PressScale(
-              scale: .9,
-              child: Tooltip(
-                message: 'Changer la photo de profil',
-                child: Semantics(
-                  button: true,
-                  label: 'Changer la photo de profil',
-                  excludeSemantics: true,
-                  child: GestureDetector(
-                    behavior: HitTestBehavior.opaque,
-                    onTap: onChangePhoto,
-                    child: SizedBox.square(
-                      dimension: 44,
-                      child: Center(
-                        child: Container(
-                          width: 32,
-                          height: 32,
-                          decoration: BoxDecoration(
-                            color: AppColors.accent,
-                            shape: BoxShape.circle,
-                            border: Border.all(color: Colors.white, width: 2.5),
-                          ),
-                          child: const Icon(
-                            Icons.photo_camera_rounded,
-                            size: 15,
-                            color: Colors.white,
-                          ),
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              ),
-            ),
-          ),
-      ],
+      ),
     ),
   );
 }
@@ -378,7 +303,7 @@ class ProfileIdentity extends StatelessWidget {
         ),
         const SizedBox(height: 4),
         Text(
-          '${user.field} · ${user.school}',
+          [user.field, user.school].where((t) => t.isNotEmpty).join(' · '),
           style: ProfileStyle.body.copyWith(fontWeight: FontWeight.w500),
         ),
         const SizedBox(height: 6),
@@ -477,14 +402,12 @@ class _ActionRow extends StatelessWidget {
     required this.narrow,
     required this.onPrimary,
     required this.onShare,
-    required this.onMore,
   });
 
   final bool mine;
   final bool narrow;
   final VoidCallback onPrimary;
   final VoidCallback onShare;
-  final VoidCallback onMore;
 
   @override
   Widget build(BuildContext context) {
@@ -516,12 +439,6 @@ class _ActionRow extends StatelessWidget {
             kind: ProfileButtonKind.outlined,
             onPressed: onShare,
           ),
-        const SizedBox(width: 8),
-        ProfileSquareButton(
-          icon: Icons.more_horiz_rounded,
-          tooltip: 'Plus d’options',
-          onPressed: onMore,
-        ),
       ],
     );
   }

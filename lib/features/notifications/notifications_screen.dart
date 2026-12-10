@@ -3,14 +3,21 @@ import 'package:provider/provider.dart';
 
 import 'package:nineach/core/navigation/app_navigation.dart';
 import 'package:nineach/core/theme/app_theme.dart';
-import 'package:nineach/features/listing/listing_detail_screen.dart';
+import 'package:nineach/core/utils/formatters.dart';
+import 'package:nineach/features/activity/activity_screen.dart';
+import 'package:nineach/features/messages/chat_screen.dart';
+import 'package:nineach/features/offers/received_offers_screen.dart';
+import 'package:nineach/models/models.dart';
 import 'package:nineach/state/app_controller.dart';
 
+/// New offers, answers to my offers and unread messages – all live.
 class NotificationsScreen extends StatelessWidget {
   const NotificationsScreen({super.key});
+
   @override
   Widget build(BuildContext context) {
     final app = context.watch<AppController>();
+    final notifications = app.notifications;
     return Scaffold(
       appBar: AppBar(
         title: const Text('Notifications'),
@@ -21,39 +28,63 @@ class NotificationsScreen extends StatelessWidget {
           ),
         ],
       ),
-      body: app.notifications.isEmpty
+      body: notifications.isEmpty
           ? const Center(child: Text('Aucune notification pour le moment.'))
           : ListView.separated(
-              itemCount: app.notifications.length,
+              itemCount: notifications.length,
               separatorBuilder: (_, _) => const Divider(height: 1),
               itemBuilder: (_, index) {
-                final notification = app.notifications[index];
+                final notification = notifications[index];
+                final isNew = notification.createdAt.isAfter(
+                  app.notificationsSeenAt,
+                );
                 return ListTile(
                   leading: CircleAvatar(
-                    backgroundColor: notification.read
-                        ? Theme.of(context).colorScheme.surfaceContainerHighest
+                    backgroundColor: isNew
+                        ? AppColors.accentSoft
                         : AppColors.field,
-                    child: Icon(
-                      notification.listingId == null
-                          ? Icons.notifications_outlined
-                          : Icons.handshake_outlined,
+                    child: Icon(_iconFor(notification.kind)),
+                  ),
+                  title: Text(
+                    notification.title,
+                    style: TextStyle(
+                      fontWeight: isNew ? FontWeight.w700 : FontWeight.w500,
                     ),
                   ),
-                  title: Text(notification.title),
-                  subtitle: Text(notification.body),
-                  onTap: notification.listingId == null
-                      ? null
-                      : () {
-                          final listing = app.listingById(
-                            notification.listingId!,
-                          );
-                          if (listing != null) {
-                            go(context, ListingDetailScreen(item: listing));
-                          }
-                        },
+                  subtitle: Text(
+                    notification.body,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                  trailing: Text(
+                    compactTimestamp(notification.createdAt),
+                    style: const TextStyle(
+                      fontSize: 12,
+                      color: AppColors.muted,
+                    ),
+                  ),
+                  onTap: () => go(context, _pageFor(notification)),
                 );
               },
             ),
     );
+  }
+
+  static IconData _iconFor(NotificationKind kind) => switch (kind) {
+    NotificationKind.offerReceived => Icons.handshake_outlined,
+    NotificationKind.offerAnswered => Icons.task_alt_rounded,
+    NotificationKind.message => Icons.chat_bubble_outline_rounded,
+  };
+
+  static Widget _pageFor(AppNotification notification) {
+    final thread = notification.thread;
+    return switch (notification.kind) {
+      NotificationKind.offerReceived => const ReceivedOffersScreen(),
+      NotificationKind.offerAnswered => const ActivityScreen(),
+      NotificationKind.message => ChatScreen(
+        listing: thread!.listing,
+        otherUser: thread.otherUser,
+      ),
+    };
   }
 }

@@ -1,95 +1,61 @@
-import 'dart:async';
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:provider/provider.dart';
 
-import 'package:nineach/core/firebase/firebase_services.dart';
 import 'package:nineach/core/navigation/app_navigation.dart';
-import 'package:nineach/data/local/mock_data.dart';
 import 'package:nineach/features/favorites/favorites_screen.dart';
 import 'package:nineach/features/messages/messages_screen.dart';
 import 'package:nineach/data/profile.dart';
 import 'package:nineach/features/profile/edit_profile_screen.dart';
-import 'package:nineach/features/profile/incoming_offers_screen.dart';
-import 'package:nineach/features/profile/my_listings_screen.dart';
+import 'package:nineach/features/offers/received_offers_screen.dart';
+import 'package:nineach/features/listings/my_listings_screen.dart';
 import 'package:nineach/features/profile/profile_view.dart';
-import 'package:nineach/features/profile/settings_screen.dart';
-import 'package:nineach/features/profile/widgets/profile_skeleton.dart';
-import 'package:nineach/features/profile/widgets/profile_ui.dart';
-import 'package:nineach/features/report/report_screen.dart';
+import 'package:nineach/features/settings/settings_screen.dart';
+import 'package:nineach/features/profile/widgets/profile_components.dart';
+import 'package:nineach/features/reports/report_screen.dart';
 import 'package:nineach/features/search/search_screen.dart';
-import 'package:nineach/features/sell/create_listing_screen.dart';
+import 'package:nineach/features/listings/create_listing_screen.dart';
 import 'package:nineach/models/models.dart';
 import 'package:nineach/shared/widgets/action_feedback.dart';
+import 'package:nineach/shared/widgets/empty_state.dart';
 import 'package:nineach/state/app_controller.dart';
 
+/// The "Profil" tab: my own profile.
 class ProfileScreen extends StatelessWidget {
   const ProfileScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
-    final firebaseUser = currentFirebaseUserOrNull();
-    if (firebaseUser == null) {
-      return const ProfilePage(user: MockData.me, mine: true);
+    final user = currentFirebaseUserOrNull();
+    if (user == null) {
+      return const Scaffold(
+        body: EmptyState(
+          icon: Icons.lock_outline_rounded,
+          title: 'Connecte-toi pour voir ton profil',
+          message: 'Ton profil, tes annonces et tes avis apparaîtront ici.',
+        ),
+      );
     }
-
-    return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
-      stream: nineachFirestore
-          .collection('publicProfiles')
-          .doc(firebaseUser.uid)
-          .snapshots(),
-      builder: (context, snapshot) {
-        if (!snapshot.hasData && !snapshot.hasError) {
-          return const ProfileSkeleton();
-        }
-        return ProfilePage(
-          user: _profileFromSnapshot(snapshot.data, firebaseUser),
-          mine: true,
-        );
-      },
+    // The name from the login is shown at once; ProfilePage then reads the
+    // full public profile (school, field…) from Firestore.
+    final name = user.displayName ?? 'Membre 9ach';
+    return ProfilePage(
+      mine: true,
+      user: UserProfile(
+        id: user.uid,
+        name: name,
+        initials: initialsFor(name),
+        school: '',
+        field: '',
+        location: '',
+      ),
     );
   }
 }
 
-UserProfile _profileFromSnapshot(
-  DocumentSnapshot<Map<String, dynamic>>? snapshot,
-  User firebaseUser,
-) {
-  final data = snapshot?.data();
-  final name = _text(
-    data?['displayName'],
-    firebaseUser.displayName ?? 'Membre 9ach',
-  );
-  return UserProfile(
-    id: firebaseUser.uid,
-    name: name,
-    initials: _initials(name),
-    school: _text(data?['school'], 'Université de Tunis'),
-    field: _text(data?['field'], 'Membre 9ach'),
-    location: _text(data?['location'], 'Campus'),
-    rating: (data?['ratingAverage'] as num?)?.toDouble() ?? 0,
-    reviewCount: (data?['reviewCount'] as num?)?.toInt() ?? 0,
-  );
-}
-
-String _text(Object? value, String fallback) {
-  final text = value is String ? value.trim() : '';
-  return text.isEmpty ? fallback : text;
-}
-
-String _initials(String name) => name
-    .split(RegExp(r'\s+'))
-    .where((word) => word.isNotEmpty)
-    .take(2)
-    .map((word) => word[0].toUpperCase())
-    .join();
-
 /// A member's profile. [mine] switches between the owner view and the
-/// public seller view. Data comes from Firestore when a Firebase session is
-/// available, otherwise from the local [AppController] (previews and tests).
+/// public seller view. Profile, listings and reviews come live from
+/// Firestore; without Firebase (widget tests) the local data is used.
 class ProfilePage extends StatefulWidget {
   const ProfilePage({super.key, required this.user, this.mine = false});
   final UserProfile user;
@@ -100,54 +66,16 @@ class ProfilePage extends StatefulWidget {
 }
 
 class _ProfilePageState extends State<ProfilePage> {
-  Stream<Map<String, dynamic>?>? _publicProfile;
-  Stream<List<Listing>>? _listings;
-  Stream<List<ProfileReview>>? _reviews;
-  Completer<void>? _refreshing;
-
-  @override
-  void initState() {
-    super.initState();
-    _connect();
-  }
-
-  @override
-  void didUpdateWidget(ProfilePage oldWidget) {
-    super.didUpdateWidget(oldWidget);
-    if (oldWidget.user.id != widget.user.id) _connect();
-  }
-
-  void _connect() {
-    if (currentFirebaseUserOrNull() == null) {
-      _publicProfile = _listings = _reviews = null;
-      return;
-    }
-    final id = widget.user.id;
-    _publicProfile = watchPublicProfile(id);
-    _listings = watchSellerListings(id).map((listings) {
-      _finishRefresh();
-      return listings;
-    });
-    _reviews = watchSellerReviews(id);
-  }
-
-  void _finishRefresh() {
-    final pending = _refreshing;
-    if (pending != null && !pending.isCompleted) pending.complete();
-  }
-
-  Future<void> _refresh() async {
-    if (_listings == null) return;
-    final pending = _refreshing = Completer<void>();
-    setState(_connect);
-    await pending.future.timeout(const Duration(seconds: 8), onTimeout: () {});
-  }
+  // Created once (not in build) so the streams are not restarted.
+  late final bool _online = currentFirebaseUserOrNull() != null;
+  late final _profile = _online ? watchPublicProfile(widget.user.id) : null;
+  late final _listings = _online ? watchSellerListings(widget.user.id) : null;
+  late final _reviews = _online ? watchSellerReviews(widget.user.id) : null;
 
   @override
   Widget build(BuildContext context) {
     final app = context.watch<AppController>();
-    if (_listings == null) {
-      // Local fallback: Firebase is not initialised (widget tests, previews).
+    if (!_online) {
       return _view(
         app,
         user: widget.user,
@@ -162,7 +90,7 @@ class _ProfilePageState extends State<ProfilePage> {
     }
 
     return StreamBuilder<Map<String, dynamic>?>(
-      stream: _publicProfile,
+      stream: _profile,
       builder: (context, profile) => StreamBuilder<List<Listing>>(
         stream: _listings,
         builder: (context, listings) => StreamBuilder<List<ProfileReview>>(
@@ -190,14 +118,6 @@ class _ProfilePageState extends State<ProfilePage> {
     required List<ProfileReview> reviews,
     required bool reviewsLoading,
   }) {
-    // Same figures as before the redesign.
-    final activeListings = app.listings
-        .where((listing) => listing.seller.id == user.id && listing.isAvailable)
-        .length;
-    final completedPurchases = app.listings
-        .where((listing) => listing.status == ListingStatus.sold)
-        .length;
-
     return ProfileView(
       data: ProfileViewData(
         user: user,
@@ -207,8 +127,6 @@ class _ProfilePageState extends State<ProfilePage> {
         listingsLoading: listingsLoading,
         reviews: reviews,
         reviewsLoading: reviewsLoading,
-        activeListingCount: activeListings,
-        transactionCount: completedPurchases,
         savedSearchCount: app.savedSearches.length,
         favoriteCount: app.favorites.length,
       ),
@@ -221,19 +139,11 @@ class _ProfilePageState extends State<ProfilePage> {
         onContact: () => go(context, const MessagesScreen()),
         onShare: () => _share(user),
         onMore: () => _showMore(user),
-        onChangePhoto: () => showActionFeedback(
-          context,
-          message:
-              'Les photos de profil seront disponibles après l’activation '
-              'du stockage sécurisé.',
-          tone: ActionFeedbackTone.info,
-        ),
         onMyListings: () => go(context, const MyListingsScreen()),
-        onIncomingOffers: () => go(context, const IncomingOffersScreen()),
+        onReceivedOffers: () => go(context, const ReceivedOffersScreen()),
         onSavedSearches: () => go(context, const SearchScreen()),
         onFavorites: () => go(context, const FavoritesScreen()),
         onPublish: () => go(context, const _PublishListingPage()),
-        onRefresh: _refresh,
       ),
     );
   }
@@ -241,7 +151,8 @@ class _ProfilePageState extends State<ProfilePage> {
   Future<void> _share(UserProfile user) async {
     await Clipboard.setData(
       ClipboardData(
-        text: '${user.name} — ${user.field} · ${user.school}, sur 9ach!',
+        text:
+            '${[user.name, user.field, user.school].where((t) => t.isNotEmpty).join(' · ')}, sur 9ach!',
       ),
     );
     if (!mounted) return;
@@ -279,7 +190,7 @@ class _ProfilePageState extends State<ProfilePage> {
                 ProfileSheetAction(
                   icon: Icons.handshake_outlined,
                   label: 'Offres reçues',
-                  onTap: () => open(const IncomingOffersScreen()),
+                  onTap: () => open(const ReceivedOffersScreen()),
                 ),
               ] else ...[
                 ProfileSheetAction(
@@ -294,7 +205,16 @@ class _ProfilePageState extends State<ProfilePage> {
                   icon: Icons.flag_outlined,
                   label: 'Signaler ce profil',
                   destructive: true,
-                  onTap: () => open(const ReportScreen()),
+                  onTap: () => open(
+                    ReportScreen(
+                      target: ReportTarget(
+                        type: ReportTargetType.profile,
+                        id: user.id,
+                        ownerId: user.id,
+                        label: user.name,
+                      ),
+                    ),
+                  ),
                 ),
               ],
               const SizedBox(height: 8),

@@ -1,65 +1,40 @@
-import 'package:cloud_firestore/cloud_firestore.dart';
-import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import 'package:nineach/data/auth.dart';
-import 'package:nineach/core/firebase/firebase_services.dart';
 import 'package:nineach/data/offers.dart';
+import 'package:nineach/data/listings.dart';
+import 'package:nineach/core/navigation/app_navigation.dart';
+import 'package:nineach/features/messages/chat_screen.dart';
 import 'package:nineach/state/app_controller.dart';
 import 'package:nineach/shared/widgets/action_feedback.dart';
 import 'package:nineach/models/models.dart';
 
-class IncomingOffersScreen extends StatelessWidget {
-  const IncomingOffersScreen({super.key});
+/// Offers received on my listings (live, from AppController).
+class ReceivedOffersScreen extends StatelessWidget {
+  const ReceivedOffersScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
-    final user = FirebaseAuth.instance.currentUser;
-    if (user == null) {
-      return const Scaffold(
-        body: Center(child: Text('Connecte-toi pour voir tes offres.')),
-      );
-    }
+    final offers = [...context.watch<AppController>().receivedOffers]
+      ..sort((a, b) => b.createdAt.compareTo(a.createdAt));
     return Scaffold(
       appBar: AppBar(title: const Text('Offres reçues')),
-      body: StreamBuilder<QuerySnapshot<Map<String, dynamic>>>(
-        stream: nineachFirestore
-            .collection('offers')
-            .where('sellerId', isEqualTo: user.uid)
-            .snapshots(),
-        builder: (context, snapshot) {
-          if (snapshot.hasError) {
-            return const Center(
-              child: Text('Impossible de charger les offres.'),
-            );
-          }
-          if (!snapshot.hasData) {
-            return const Center(child: CircularProgressIndicator());
-          }
-          final offers = snapshot.data!.docs
-              .map(IncomingOffer.fromFirestore)
-              .toList();
-          if (offers.isEmpty) {
-            return const Center(
-              child: Text('Aucune offre reçue pour le moment.'),
-            );
-          }
-          return ListView.separated(
-            padding: const EdgeInsets.all(16),
-            itemCount: offers.length,
-            separatorBuilder: (_, _) => const SizedBox(height: 12),
-            itemBuilder: (_, index) => _OfferCard(offer: offers[index]),
-          );
-        },
-      ),
+      body: offers.isEmpty
+          ? const Center(child: Text('Aucune offre reçue pour le moment.'))
+          : ListView.separated(
+              padding: const EdgeInsets.all(16),
+              itemCount: offers.length,
+              separatorBuilder: (_, _) => const SizedBox(height: 12),
+              itemBuilder: (_, index) => _OfferCard(offer: offers[index]),
+            ),
     );
   }
 }
 
 class _OfferCard extends StatelessWidget {
   const _OfferCard({required this.offer});
-  final IncomingOffer offer;
+  final Offer offer;
 
   @override
   Widget build(BuildContext context) {
@@ -83,6 +58,11 @@ class _OfferCard extends StatelessWidget {
               Text(offer.message),
             ],
             const SizedBox(height: 12),
+            TextButton.icon(
+              onPressed: () => _openChat(context),
+              icon: const Icon(Icons.chat_bubble_outline_rounded),
+              label: const Text('Écrire à l’acheteur'),
+            ),
             if (offer.status == 'pending')
               Row(
                 children: [
@@ -106,6 +86,29 @@ class _OfferCard extends StatelessWidget {
         ),
       ),
     );
+  }
+
+  /// Opens (or starts) the conversation with the buyer about this listing.
+  Future<void> _openChat(BuildContext context) async {
+    final listing = await fetchListing(offer.listingId).catchError((_) => null);
+    if (!context.mounted) return;
+    if (listing == null) {
+      showActionFeedback(
+        context,
+        message: 'Cette annonce n’existe plus.',
+        tone: ActionFeedbackTone.error,
+      );
+      return;
+    }
+    final buyer = UserProfile(
+      id: offer.buyerId,
+      name: offer.buyerName,
+      initials: initialsFor(offer.buyerName),
+      school: '',
+      field: '',
+      location: '',
+    );
+    go(context, ChatScreen(listing: listing, otherUser: buyer));
   }
 
   Future<void> _respond(BuildContext context, bool accepted) async {
