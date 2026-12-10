@@ -2,11 +2,11 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
-import 'package:nineach/core/auth/account_access.dart';
-import 'package:nineach/core/auth/auth_repository.dart';
+import 'package:nineach/data/auth.dart';
 import 'package:nineach/core/firebase/firebase_services.dart';
-import 'package:nineach/data/marketplace_category_repository.dart';
+import 'package:nineach/data/categories.dart';
 import 'package:nineach/shared/widgets/action_feedback.dart';
+import 'package:nineach/models/models.dart';
 
 class ModerationCategoriesScreen extends StatefulWidget {
   const ModerationCategoriesScreen({super.key});
@@ -18,8 +18,7 @@ class ModerationCategoriesScreen extends StatefulWidget {
 
 class _ModerationCategoriesScreenState
     extends State<ModerationCategoriesScreen> {
-  final _repository = MarketplaceCategoryRepository();
-  late final _categories = _repository.watchCategories();
+  late final _categories = watchCategories();
 
   Future<void> _editCategory([MarketplaceCategory? category]) async {
     final controller = TextEditingController(text: category?.name ?? '');
@@ -49,12 +48,9 @@ class _ModerationCategoriesScreenState
       );
       if (name == null || !mounted) return;
       if (category == null) {
-        await _repository.createCategory(name);
+        await createCategory(name);
       } else {
-        await _repository.renameCategory(
-          currentName: category.name,
-          newName: name,
-        );
+        await renameCategory(currentName: category.name, newName: name);
       }
       if (!mounted) return;
       showActionFeedback(
@@ -83,7 +79,7 @@ class _ModerationCategoriesScreenState
 
   Future<void> _setActive(MarketplaceCategory category, bool active) async {
     try {
-      await _repository.setCategoryActive(name: category.name, active: active);
+      await setCategoryActive(name: category.name, active: active);
       if (!mounted) return;
       showActionFeedback(
         context,

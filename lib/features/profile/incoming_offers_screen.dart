@@ -3,11 +3,12 @@ import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import 'package:nineach/core/auth/auth_repository.dart';
+import 'package:nineach/data/auth.dart';
 import 'package:nineach/core/firebase/firebase_services.dart';
-import 'package:nineach/data/marketplace_write_repository.dart';
+import 'package:nineach/data/offers.dart';
 import 'package:nineach/state/app_controller.dart';
 import 'package:nineach/shared/widgets/action_feedback.dart';
+import 'package:nineach/models/models.dart';
 
 class IncomingOffersScreen extends StatelessWidget {
   const IncomingOffersScreen({super.key});
@@ -109,7 +110,7 @@ class _OfferCard extends StatelessWidget {
 
   Future<void> _respond(BuildContext context, bool accepted) async {
     try {
-      await MarketplaceWriteRepository().respondToOffer(
+      await respondToOffer(
         offerId: offer.id,
         listingId: offer.listingId,
         accepted: accepted,

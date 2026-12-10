@@ -2,7 +2,7 @@ import 'package:flutter/material.dart';
 
 import 'package:nineach/core/theme/app_theme.dart';
 import 'package:nineach/core/utils/formatters.dart';
-import 'package:nineach/models/marketplace_models.dart';
+import 'package:nineach/models/models.dart';
 import 'package:nineach/shared/widgets/avatar.dart';
 
 /// One chat bubble. Consecutive messages from the same sender form a group:

@@ -2,9 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:provider/provider.dart';
 
-import 'app.dart';
-import 'firebase_options.dart';
-import 'state/app_controller.dart';
+import 'package:nineach/app.dart';
+import 'package:nineach/firebase_options.dart';
+import 'package:nineach/state/app_controller.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();

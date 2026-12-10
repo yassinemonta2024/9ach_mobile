@@ -1,16 +1,15 @@
 import 'package:flutter/material.dart';
 
-import 'package:nineach/core/auth/auth_repository.dart';
-import 'package:nineach/core/firebase/user_profile_input.dart';
+import 'package:nineach/data/auth.dart';
+import 'package:nineach/models/models.dart';
 import 'package:nineach/core/theme/app_theme.dart';
+import 'package:nineach/features/auth/university_picker_screen.dart';
 import 'package:nineach/features/auth/widgets/auth_widgets.dart';
 import 'package:nineach/features/shell/marketplace_shell.dart';
 import 'package:nineach/shared/widgets/action_feedback.dart';
 
 class RegisterScreen extends StatefulWidget {
-  const RegisterScreen({super.key, this.authRepository});
-
-  final AuthRepository? authRepository;
+  const RegisterScreen({super.key});
 
   @override
   State<RegisterScreen> createState() => _RegisterScreenState();
@@ -37,6 +36,17 @@ class _RegisterScreenState extends State<RegisterScreen> {
     super.dispose();
   }
 
+  /// Chapitre 4 §3.3: open the list and wait for the name sent back by
+  /// Navigator.pop(context, name) in [UniversityPickerScreen].
+  Future<void> _chooseUniversity() async {
+    final result = await Navigator.push<String>(
+      context,
+      MaterialPageRoute(builder: (context) => const UniversityPickerScreen()),
+    );
+    if (!mounted || result == null) return;
+    setState(() => _school.text = result);
+  }
+
   Future<void> _submit() async {
     final valid = _form.currentState?.validate() ?? false;
     setState(() => _showTermsError = !_acceptedTerms);
@@ -44,7 +54,7 @@ class _RegisterScreenState extends State<RegisterScreen> {
     FocusScope.of(context).unfocus();
     setState(() => _submitting = true);
     try {
-      await (widget.authRepository ?? FirebaseAuthRepository()).register(
+      await register(
         email: _email.text,
         password: _password.text,
         profile: UserProfileInput(
@@ -128,6 +138,11 @@ class _RegisterScreenState extends State<RegisterScreen> {
                       icon: Icons.apartment_rounded,
                       validator: AuthValidators.required,
                       controller: _school,
+                      suffix: IconButton(
+                        tooltip: 'Choisir dans la liste',
+                        icon: const Icon(Icons.list_alt_rounded),
+                        onPressed: _chooseUniversity,
+                      ),
                     ),
                   ),
                   SizedBox(width: 12),

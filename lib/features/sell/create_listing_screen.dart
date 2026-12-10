@@ -7,11 +7,12 @@ import 'package:provider/provider.dart';
 
 import 'package:nineach/core/theme/app_theme.dart';
 import 'package:nineach/core/utils/formatters.dart';
-import 'package:nineach/core/auth/auth_repository.dart';
+import 'package:nineach/core/utils/validators.dart';
+import 'package:nineach/data/auth.dart';
+import 'package:nineach/data/categories.dart';
 import 'package:nineach/data/cloudinary_listing_photo_uploader.dart';
-import 'package:nineach/data/marketplace_category_repository.dart';
-import 'package:nineach/data/marketplace_write_repository.dart';
-import 'package:nineach/models/marketplace_models.dart';
+import 'package:nineach/data/listings.dart';
+import 'package:nineach/models/models.dart';
 import 'package:nineach/state/app_controller.dart';
 import 'package:nineach/shared/widgets/action_feedback.dart';
 
@@ -30,10 +31,11 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
     'assets/images/desk_lamp.png',
   ];
 
-  final _categoryRepository = MarketplaceCategoryRepository();
+  // Chapitre 3 §3.4: the key gives access to the Form to call validate().
+  final _formKey = GlobalKey<FormState>();
   final _imagePicker = ImagePicker();
   final _photoUploader = CloudinaryListingPhotoUploader();
-  late final _activeCategories = _categoryRepository.watchActiveCategories();
+  late final _activeCategories = watchActiveCategories();
   final title = TextEditingController();
   final description = TextEditingController();
   final amount = TextEditingController();
@@ -53,16 +55,12 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
     super.dispose();
   }
 
-  bool get canPublish =>
-      title.text.trim().isNotEmpty &&
-      (double.tryParse(amount.text.replaceAll(',', '.')) ?? 0) > 0;
-
   Widget _categoryPicker() => StreamBuilder<List<MarketplaceCategory>>(
     stream: _activeCategories,
     builder: (context, snapshot) {
       final categories =
           snapshot.data ??
-          MarketplaceCategoryRepository.defaultCategoryNames
+          defaultCategoryNames
               .map((name) => MarketplaceCategory(name: name, isActive: true))
               .toList();
       return Column(
@@ -109,9 +107,9 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
     builder: (context, snapshot) {
       final categories =
           snapshot.data?.map((value) => value.name).toList() ??
-          MarketplaceCategoryRepository.defaultCategoryNames;
+          defaultCategoryNames;
       return FilledButton.icon(
-        onPressed: canPublish && !_publishing && categories.contains(category)
+        onPressed: !_publishing && categories.contains(category)
             ? publish
             : null,
         icon: const Icon(Icons.publish_rounded),
@@ -251,21 +249,15 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
   }
 
   Future<void> publish() async {
-    if (!canPublish) {
-      showActionFeedback(
-        context,
-        message: 'Ajoute au moins un titre et un prix.',
-        tone: ActionFeedbackTone.error,
-      );
-      return;
-    }
+    // Runs every validator; each invalid field shows its own message.
+    if (!_formKey.currentState!.validate()) return;
     if (_publishing) return;
     setState(() => _publishing = true);
     try {
       if (FirebaseAuth.instance.currentUser == null) {
         throw const AuthException('Connecte-toi pour publier une annonce.');
       }
-      if (!await _categoryRepository.isActiveCategory(category)) {
+      if (!await isActiveCategory(category)) {
         throw const AuthException(
           'Choisis une catégorie active pour cette annonce.',
         );
@@ -279,9 +271,9 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
           ),
         );
       }
-      await MarketplaceWriteRepository().createListing(
+      await createListing(
         title: title.text,
-        priceTnd: double.parse(amount.text.replaceAll(',', '.')),
+        priceTnd: parsePrice(amount.text)!,
         category: category,
         condition: condition,
         description: description.text.trim().isEmpty
@@ -329,6 +321,13 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
         message: 'Impossible de vérifier la catégorie ou publier l’annonce.',
         tone: ActionFeedbackTone.error,
       );
+    } on Object {
+      if (!mounted) return;
+      showActionFeedback(
+        context,
+        message: 'Impossible de publier l’annonce. Réessaie dans un instant.',
+        tone: ActionFeedbackTone.error,
+      );
     } finally {
       if (mounted) setState(() => _publishing = false);
     }
@@ -337,278 +336,284 @@ class _CreateListingScreenState extends State<CreateListingScreen> {
   @override
   Widget build(BuildContext context) => Scaffold(
     body: SafeArea(
-      child: ListView(
-        padding: const EdgeInsets.fromLTRB(20, 18, 20, 118),
-        children: [
-          Row(
-            children: [
-              const Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'NOUVELLE ANNONCE',
-                      style: TextStyle(
-                        fontSize: 25,
-                        fontWeight: FontWeight.w900,
-                        letterSpacing: -.8,
-                      ),
-                    ),
-                    SizedBox(height: 4),
-                    Text(
-                      'Mets ton article en ligne en quelques minutes.',
-                      style: TextStyle(color: AppColors.muted),
-                    ),
-                  ],
-                ),
-              ),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 12,
-                  vertical: 8,
-                ),
-                decoration: BoxDecoration(
-                  color: AppColors.field,
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                child: const Row(
-                  children: [
-                    Icon(Icons.edit_note_rounded, size: 18),
-                    SizedBox(width: 5),
-                    Text(
-                      'Brouillon',
-                      style: TextStyle(fontWeight: FontWeight.w800),
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 24),
-          _ComposerPanel(
-            title: 'PHOTOS',
-            subtitle: 'Une belle photo aide ton annonce a se vendre.',
-            child: InkWell(
-              onTap: chooseImage,
-              borderRadius: BorderRadius.circular(22),
-              child: ClipRRect(
-                borderRadius: BorderRadius.circular(22),
-                child: SizedBox(
-                  height: 174,
-                  width: double.infinity,
-                  child: Stack(
-                    fit: StackFit.expand,
-                    children: [
-                      _selectedPhotoBytes == null
-                          ? Image.asset(image, fit: BoxFit.cover)
-                          : Image.memory(
-                              _selectedPhotoBytes!,
-                              fit: BoxFit.cover,
-                            ),
-                      Align(
-                        alignment: Alignment.bottomRight,
-                        child: Container(
-                          margin: const EdgeInsets.all(12),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 13,
-                            vertical: 10,
-                          ),
-                          decoration: BoxDecoration(
-                            color: Colors.white,
-                            borderRadius: BorderRadius.circular(14),
-                          ),
-                          child: const Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              Icon(Icons.add_a_photo_outlined, size: 18),
-                              SizedBox(width: 7),
-                              Text(
-                                'Modifier',
-                                style: TextStyle(fontWeight: FontWeight.w900),
-                              ),
-                            ],
-                          ),
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-              ),
-            ),
-          ),
-          const SizedBox(height: 18),
-          _ComposerPanel(
-            title: 'LES ESSENTIELS',
-            child: Column(
+      child: Form(
+        key: _formKey,
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(20, 18, 20, 118),
+          children: [
+            Row(
               children: [
-                TextField(
-                  controller: title,
-                  onChanged: (_) => setState(() {}),
-                  maxLength: 70,
-                  decoration: const InputDecoration(
-                    hintText: 'Ex. Calculatrice Casio scientifique',
-                    labelText: 'Titre de l’annonce',
-                    counterText: '',
-                  ),
-                ),
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: Text(
-                    '${title.text.length}/70',
-                    style: const TextStyle(
-                      color: AppColors.muted,
-                      fontSize: 12,
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 14),
-                const Align(
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    'Categorie',
-                    style: TextStyle(fontWeight: FontWeight.w900),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                _categoryPicker(),
-              ],
-            ),
-          ),
-          const SizedBox(height: 18),
-          _ComposerPanel(
-            title: 'PRIX ET ETAT',
-            child: Column(
-              children: [
-                TextField(
-                  controller: amount,
-                  onChanged: (_) => setState(() {}),
-                  keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true,
-                  ),
-                  decoration: const InputDecoration(
-                    labelText: 'Prix',
-                    hintText: '0',
-                    suffixText: 'TND',
-                    prefixIcon: Icon(Icons.payments_outlined),
-                  ),
-                ),
-                const SizedBox(height: 16),
-                const Align(
-                  alignment: Alignment.centerLeft,
-                  child: Text(
-                    'Etat de l’article',
-                    style: TextStyle(fontWeight: FontWeight.w900),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: ListingCondition.values
-                      .map(
-                        (value) => ChoiceChip(
-                          label: Text(conditionLabel(value)),
-                          selected: condition == value,
-                          onSelected: (_) => setState(() => condition = value),
-                          selectedColor: AppColors.accent,
-                          labelStyle: TextStyle(
-                            color: condition == value
-                                ? Colors.white
-                                : AppColors.ink,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                      )
-                      .toList(),
-                ),
-                const SizedBox(height: 12),
-                Material(
-                  color: Colors.transparent,
-                  child: SwitchListTile.adaptive(
-                    contentPadding: EdgeInsets.zero,
-                    title: const Text(
-                      'Prix negociable',
-                      style: TextStyle(fontWeight: FontWeight.w800),
-                    ),
-                    subtitle: const Text(
-                      'Les acheteurs peuvent faire une offre.',
-                    ),
-                    value: negotiable,
-                    activeTrackColor: AppColors.accent,
-                    onChanged: (value) => setState(() => negotiable = value),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 18),
-          _ComposerPanel(
-            title: 'DESCRIPTION',
-            child: Column(
-              children: [
-                TextField(
-                  controller: description,
-                  onChanged: (_) => setState(() {}),
-                  maxLines: 5,
-                  maxLength: 500,
-                  decoration: const InputDecoration(
-                    hintText: 'Decris l’etat, les details inclus et ce que l’acheteur doit savoir.',
-                    alignLabelWithHint: true,
-                    counterText: '',
-                  ),
-                ),
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: Text(
-                    '${description.text.length}/500',
-                    style: const TextStyle(
-                      color: AppColors.muted,
-                      fontSize: 12,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(height: 18),
-          Container(
-            padding: const EdgeInsets.all(16),
-            decoration: BoxDecoration(
-              color: AppColors.field,
-              borderRadius: BorderRadius.circular(20),
-            ),
-            child: const Row(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Icon(Icons.location_on_outlined, color: AppColors.accentDark),
-                SizedBox(width: 12),
-                Expanded(
+                const Expanded(
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       Text(
-                        'Retrait a El Manar',
-                        style: TextStyle(fontWeight: FontWeight.w900),
+                        'NOUVELLE ANNONCE',
+                        style: TextStyle(
+                          fontSize: 25,
+                          fontWeight: FontWeight.w900,
+                          letterSpacing: -.8,
+                        ),
                       ),
-                      SizedBox(height: 3),
+                      SizedBox(height: 4),
                       Text(
-                        'Choisis un lieu public du campus pour echanger en securite.',
+                        'Mets ton article en ligne en quelques minutes.',
+                        style: TextStyle(color: AppColors.muted),
+                      ),
+                    ],
+                  ),
+                ),
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 8,
+                  ),
+                  decoration: BoxDecoration(
+                    color: AppColors.field,
+                    borderRadius: BorderRadius.circular(16),
+                  ),
+                  child: const Row(
+                    children: [
+                      Icon(Icons.edit_note_rounded, size: 18),
+                      SizedBox(width: 5),
+                      Text(
+                        'Brouillon',
+                        style: TextStyle(fontWeight: FontWeight.w800),
                       ),
                     ],
                   ),
                 ),
               ],
             ),
-          ),
-          const SizedBox(height: 22),
-          _publishButton(),
-          const SizedBox(height: 10),
-          const Text(
-            'Tu pourras modifier ou retirer ton annonce depuis ton profil.',
-            textAlign: TextAlign.center,
-            style: TextStyle(color: AppColors.muted, fontSize: 12),
-          ),
-        ],
+            const SizedBox(height: 24),
+            _ComposerPanel(
+              title: 'PHOTOS',
+              subtitle: 'Une belle photo aide ton annonce a se vendre.',
+              child: InkWell(
+                onTap: chooseImage,
+                borderRadius: BorderRadius.circular(22),
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(22),
+                  child: SizedBox(
+                    height: 174,
+                    width: double.infinity,
+                    child: Stack(
+                      fit: StackFit.expand,
+                      children: [
+                        _selectedPhotoBytes == null
+                            ? Image.asset(image, fit: BoxFit.cover)
+                            : Image.memory(
+                                _selectedPhotoBytes!,
+                                fit: BoxFit.cover,
+                              ),
+                        Align(
+                          alignment: Alignment.bottomRight,
+                          child: Container(
+                            margin: const EdgeInsets.all(12),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 13,
+                              vertical: 10,
+                            ),
+                            decoration: BoxDecoration(
+                              color: Colors.white,
+                              borderRadius: BorderRadius.circular(14),
+                            ),
+                            child: const Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Icon(Icons.add_a_photo_outlined, size: 18),
+                                SizedBox(width: 7),
+                                Text(
+                                  'Modifier',
+                                  style: TextStyle(fontWeight: FontWeight.w900),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+            ),
+            const SizedBox(height: 18),
+            _ComposerPanel(
+              title: 'LES ESSENTIELS',
+              child: Column(
+                children: [
+                  TextFormField(
+                    controller: title,
+                    onChanged: (_) => setState(() {}),
+                    validator: validateTitle,
+                    maxLength: 70,
+                    decoration: const InputDecoration(
+                      hintText: 'Ex. Calculatrice Casio scientifique',
+                      labelText: 'Titre de l’annonce',
+                      counterText: '',
+                    ),
+                  ),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: Text(
+                      '${title.text.length}/70',
+                      style: const TextStyle(
+                        color: AppColors.muted,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 14),
+                  const Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      'Categorie',
+                      style: TextStyle(fontWeight: FontWeight.w900),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  _categoryPicker(),
+                ],
+              ),
+            ),
+            const SizedBox(height: 18),
+            _ComposerPanel(
+              title: 'PRIX ET ETAT',
+              child: Column(
+                children: [
+                  TextFormField(
+                    controller: amount,
+                    validator: validatePrice,
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    decoration: const InputDecoration(
+                      labelText: 'Prix',
+                      hintText: '0',
+                      suffixText: 'TND',
+                      prefixIcon: Icon(Icons.payments_outlined),
+                    ),
+                  ),
+                  const SizedBox(height: 16),
+                  const Align(
+                    alignment: Alignment.centerLeft,
+                    child: Text(
+                      'Etat de l’article',
+                      style: TextStyle(fontWeight: FontWeight.w900),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: ListingCondition.values
+                        .map(
+                          (value) => ChoiceChip(
+                            label: Text(conditionLabel(value)),
+                            selected: condition == value,
+                            onSelected: (_) =>
+                                setState(() => condition = value),
+                            selectedColor: AppColors.accent,
+                            labelStyle: TextStyle(
+                              color: condition == value
+                                  ? Colors.white
+                                  : AppColors.ink,
+                              fontWeight: FontWeight.w800,
+                            ),
+                          ),
+                        )
+                        .toList(),
+                  ),
+                  const SizedBox(height: 12),
+                  Material(
+                    color: Colors.transparent,
+                    child: SwitchListTile.adaptive(
+                      contentPadding: EdgeInsets.zero,
+                      title: const Text(
+                        'Prix negociable',
+                        style: TextStyle(fontWeight: FontWeight.w800),
+                      ),
+                      subtitle: const Text(
+                        'Les acheteurs peuvent faire une offre.',
+                      ),
+                      value: negotiable,
+                      activeTrackColor: AppColors.accent,
+                      onChanged: (value) => setState(() => negotiable = value),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 18),
+            _ComposerPanel(
+              title: 'DESCRIPTION',
+              child: Column(
+                children: [
+                  TextFormField(
+                    controller: description,
+                    onChanged: (_) => setState(() {}),
+                    validator: validateOptionalDescription,
+                    maxLines: 5,
+                    maxLength: 500,
+                    decoration: const InputDecoration(
+                      hintText: 'Decris l’etat, les details inclus et ce que l’acheteur doit savoir.',
+                      alignLabelWithHint: true,
+                      counterText: '',
+                    ),
+                  ),
+                  Align(
+                    alignment: Alignment.centerRight,
+                    child: Text(
+                      '${description.text.length}/500',
+                      style: const TextStyle(
+                        color: AppColors.muted,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 18),
+            Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: AppColors.field,
+                borderRadius: BorderRadius.circular(20),
+              ),
+              child: const Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Icon(Icons.location_on_outlined, color: AppColors.accentDark),
+                  SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Retrait a El Manar',
+                          style: TextStyle(fontWeight: FontWeight.w900),
+                        ),
+                        SizedBox(height: 3),
+                        Text(
+                          'Choisis un lieu public du campus pour echanger en securite.',
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 22),
+            _publishButton(),
+            const SizedBox(height: 10),
+            const Text(
+              'Tu pourras modifier ou retirer ton annonce depuis ton profil.',
+              textAlign: TextAlign.center,
+              style: TextStyle(color: AppColors.muted, fontSize: 12),
+            ),
+          ],
+        ),
       ),
     ),
   );

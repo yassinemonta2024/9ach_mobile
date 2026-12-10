@@ -3,9 +3,9 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 import 'package:nineach/core/theme/app_theme.dart';
-import 'package:nineach/features/profile/data/profile_data.dart';
+import 'package:nineach/data/profile.dart';
 import 'package:nineach/features/profile/widgets/profile_ui.dart';
-import 'package:nineach/models/marketplace_models.dart';
+import 'package:nineach/models/models.dart';
 import 'package:nineach/shared/widgets/press_scale.dart';
 
 const profileCoverHeight = 180.0;

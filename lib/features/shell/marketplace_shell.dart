@@ -2,15 +2,13 @@ import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:provider/provider.dart';
 
-import 'package:nineach/core/navigation/app_navigation.dart';
-import 'package:nineach/core/auth/account_access.dart';
+import 'package:nineach/models/models.dart';
 import 'package:nineach/core/firebase/firebase_services.dart';
 import 'package:nineach/features/account/suspended_account_screen.dart';
 import 'package:nineach/features/activity/activity_screen.dart';
 import 'package:nineach/features/home/home_screen.dart';
 import 'package:nineach/features/messages/messages_screen.dart';
 import 'package:nineach/features/profile/profile_screen.dart';
-import 'package:nineach/features/search/search_screen.dart';
 import 'package:nineach/features/sell/create_listing_screen.dart';
 import 'package:nineach/features/shell/widgets/marketplace_navigation_bar.dart';
 import 'package:nineach/state/app_controller.dart';
@@ -61,12 +59,12 @@ class _MarketplaceShellState extends State<MarketplaceShell>
     end: Offset.zero,
   ).animate(_fade);
 
-  late final List<Widget> _pages = [
-    HomeScreen(onSearch: () => go(context, const SearchScreen())),
-    const ActivityScreen(),
-    const CreateListingScreen(),
-    const MessagesScreen(),
-    const ProfileScreen(),
+  final List<Widget> _pages = const [
+    HomeScreen(), // 0 – Explorer
+    ActivityScreen(), // 1 – Activité
+    CreateListingScreen(), // 2 – Vendre
+    MessagesScreen(), // 3 – Messages
+    ProfileScreen(), // 4 – Profil
   ];
 
   void _select(int index) {

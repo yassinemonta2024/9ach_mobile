@@ -2,13 +2,13 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 
-import 'package:nineach/core/auth/account_access.dart';
-import 'package:nineach/core/auth/auth_repository.dart';
+import 'package:nineach/data/auth.dart';
 import 'package:nineach/core/firebase/firebase_services.dart';
 import 'package:nineach/core/navigation/app_navigation.dart';
-import 'package:nineach/data/moderation_repository.dart';
+import 'package:nineach/data/moderation.dart';
 import 'package:nineach/features/moderation/moderation_categories_screen.dart';
 import 'package:nineach/shared/widgets/action_feedback.dart';
+import 'package:nineach/models/models.dart';
 
 class ModerationScreen extends StatelessWidget {
   const ModerationScreen({super.key});
@@ -59,7 +59,7 @@ class _ModerationReports extends StatelessWidget {
       ],
     ),
     body: StreamBuilder<List<ModerationReport>>(
-      stream: ModerationRepository().watchOpenReports(),
+      stream: watchOpenReports(),
       builder: (context, snapshot) {
         if (snapshot.hasError) {
           return const Center(
@@ -91,11 +91,11 @@ class _ReportCard extends StatelessWidget {
 
   Future<void> _run(
     BuildContext context,
-    Future<void> Function(ModerationRepository repository) action,
+    Future<void> Function() action,
     String message,
   ) async {
     try {
-      await action(ModerationRepository());
+      await action();
       if (!context.mounted) return;
       showActionFeedback(
         context,
@@ -143,7 +143,7 @@ class _ReportCard extends StatelessWidget {
                 FilledButton.tonal(
                   onPressed: () => _run(
                     context,
-                    (repository) => repository.removeListing(
+                    () => removeListing(
                       listingId: report.targetId,
                       reportId: report.id,
                     ),
@@ -154,7 +154,7 @@ class _ReportCard extends StatelessWidget {
               OutlinedButton(
                 onPressed: () => _run(
                   context,
-                  (repository) => repository.changeAccountStatus(
+                  () => changeAccountStatus(
                     userId: report.targetOwnerId,
                     suspended: true,
                   ),
@@ -165,10 +165,7 @@ class _ReportCard extends StatelessWidget {
               TextButton(
                 onPressed: () => _run(
                   context,
-                  (repository) => repository.resolveReport(
-                    reportId: report.id,
-                    dismissed: false,
-                  ),
+                  () => resolveReport(reportId: report.id, dismissed: false),
                   'Signalement résolu.',
                 ),
                 child: const Text('Résoudre'),
@@ -176,10 +173,7 @@ class _ReportCard extends StatelessWidget {
               TextButton(
                 onPressed: () => _run(
                   context,
-                  (repository) => repository.resolveReport(
-                    reportId: report.id,
-                    dismissed: true,
-                  ),
+                  () => resolveReport(reportId: report.id, dismissed: true),
                   'Signalement classé.',
                 ),
                 child: const Text('Classer'),

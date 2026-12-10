@@ -6,9 +6,9 @@ import 'package:nineach/core/navigation/app_navigation.dart';
 import 'package:nineach/core/theme/app_theme.dart';
 import 'package:nineach/core/utils/formatters.dart';
 import 'package:nineach/features/messages/chat_screen.dart';
-import 'package:nineach/features/messages/data/firebase_chat_repository.dart';
+import 'package:nineach/data/chat.dart';
 import 'package:nineach/features/messages/firebase_chat_screen.dart';
-import 'package:nineach/models/marketplace_models.dart';
+import 'package:nineach/models/models.dart';
 import 'package:nineach/shared/widgets/avatar.dart';
 import 'package:nineach/shared/widgets/empty_state.dart';
 import 'package:nineach/shared/widgets/fade_slide_in.dart';
@@ -70,7 +70,7 @@ class _FirebaseMessagesScreen extends StatelessWidget {
     return Scaffold(
       appBar: AppBar(title: const Text('Messages')),
       body: StreamBuilder<List<ChatThread>>(
-        stream: FirebaseChatRepository().watchThreads(),
+        stream: watchThreads(),
         builder: (context, snapshot) {
           if (snapshot.hasError) {
             return const EmptyState(

@@ -1,4 +1,4 @@
-import 'package:nineach/models/marketplace_models.dart';
+import 'package:nineach/models/models.dart';
 
 String price(double value) => '${value.toStringAsFixed(0)} TND';
 

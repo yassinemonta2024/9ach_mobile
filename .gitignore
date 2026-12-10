@@ -62,3 +62,6 @@ firebase-debug.*.log
 
 # Widget Preview related
 .widget_preview/
+
+# Course material from the teacher: keep local, do not publish
+Chapitre*.pdf

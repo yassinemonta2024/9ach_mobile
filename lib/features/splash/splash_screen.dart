@@ -1,5 +1,3 @@
-import 'dart:async';
-
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -12,18 +10,18 @@ import 'package:nineach/features/splash/brand_mark_animation.dart';
 import 'package:nineach/features/splash/splash_destination.dart';
 import 'package:nineach/state/app_controller.dart';
 
-/// Launch gate shown once per cold start.
+/// First screen of the app. It does two jobs at the same time:
 ///
-/// It plays the brand animation while startup work runs in parallel
-/// (Firebase initialisation, restoring the auth session, opening the
-/// catalogue stream). The destination screen is mounted underneath during the
-/// final hold so it is already laid out when the splash fades away; the
-/// splash is then removed entirely.
+///   A. play the logo animation (about 2.2 seconds);
+///   B. prepare the app: wait for Firebase, check if someone is logged in,
+///      and choose the next screen.
+///
+/// When both jobs are finished, it replaces itself with the next screen
+/// (Chapitre 4: Navigator.pushReplacement — the user cannot go "back" to it).
 class SplashScreen extends StatefulWidget {
   const SplashScreen({super.key, this.startup});
 
-  /// Work that must finish before any Firebase-backed screen is shown,
-  /// typically `Firebase.initializeApp`. Null means nothing to wait for.
+  /// Firebase starting up (created in main.dart). We wait for it in job B.
   final Future<void>? startup;
 
   @override
@@ -32,150 +30,137 @@ class SplashScreen extends StatefulWidget {
 
 class _SplashScreenState extends State<SplashScreen>
     with SingleTickerProviderStateMixin {
-  /// Minimum on-screen time when motion is reduced: long enough to register
-  /// the brand, short enough not to delay startup.
-  static const _reducedMotionHold = Duration(milliseconds: 600);
-
-  late final AnimationController _controller = AnimationController(
+  /// Drives the logo drawing: its value goes from 0 to [_logoComplete].
+  late final AnimationController _logo = AnimationController(
     vsync: this,
     duration: const Duration(milliseconds: 2500),
   );
-  final _clock = Stopwatch()..start();
-  bool _started = false;
-  Widget? _destination;
-  bool _splashVisible = true;
+
+  /// Position in the animation where the whole logo is visible (2.2 s).
+  static final double _logoComplete = SplashTimeline.fraction(
+    SplashTimeline.hold,
+  );
 
   @override
-  void didChangeDependencies() {
-    super.didChangeDependencies();
-    if (_started) return;
-    _started = true;
-    unawaited(precacheBrandMark(context));
-    unawaited(_run(reduceMotion: MediaQuery.disableAnimationsOf(context)));
+  void initState() {
+    super.initState();
+    _start();
   }
 
   @override
   void dispose() {
-    _controller.dispose();
+    _logo.dispose();
     super.dispose();
   }
 
-  Future<void> _run({required bool reduceMotion}) async {
-    final ready = _prepareDestination();
+  Future<void> _start() async {
+    // Job B starts first and keeps running in the background…
+    final nextScreenFuture = _chooseNextScreen();
 
-    if (reduceMotion) {
-      // Static complete logo, no movement, no fade.
-      _controller.value = SplashTimeline.fraction(SplashTimeline.hold);
-      final page = await ready;
-      final remaining = _reducedMotionHold - _clock.elapsed;
-      if (remaining > Duration.zero) await Future<void>.delayed(remaining);
-      if (!mounted) return;
-      setState(() {
-        _destination = page;
-        _splashVisible = false;
-      });
-      return;
-    }
+    // …while job A plays the animation.
+    final reduceMotion = await _playLogo();
 
-    // Play the build-up; startup work runs meanwhile. The destination is
-    // mounted at the start of the 0.3 s hold so the whole launch fits 2.5 s.
-    await _controller
-        .animateTo(SplashTimeline.fraction(SplashTimeline.hold))
-        .orCancel
-        .catchError((_) {});
-    final page = await ready; // Holds on the full logo only if still loading.
+    // Wait for job B too (the full logo stays on screen if it is slower).
+    final nextScreen = await nextScreenFuture;
     if (!mounted) return;
-    setState(() => _destination = page);
-    // Let the destination lay out its first frame before the cross-fade.
-    await WidgetsBinding.instance.endOfFrame;
-    if (!mounted) return;
-    await _controller.animateTo(1).orCancel.catchError((_) {});
-    if (mounted) setState(() => _splashVisible = false);
+
+    // Open the next screen with a short fade, and remove the splash.
+    Navigator.pushReplacement(
+      context,
+      PageRouteBuilder(
+        transitionDuration: reduceMotion
+            ? Duration.zero
+            : const Duration(milliseconds: 300),
+        pageBuilder: (context, animation, _) => nextScreen,
+        transitionsBuilder: (context, animation, _, child) =>
+            FadeTransition(opacity: animation, child: child),
+      ),
+    );
   }
 
-  /// Resolves where the app should open, warming data on the way.
-  Future<Widget> _prepareDestination() async {
+  /// Job A. Returns true when the phone asks for no animations.
+  Future<bool> _playLogo() async {
+    // Wait one frame: the screen must be built before we can read
+    // MediaQuery (the phone's accessibility settings).
+    await Future<void>.delayed(Duration.zero);
+    if (!mounted) return true;
+    precacheBrandMark(context); // start loading the logo images (no wait)
+
+    if (MediaQuery.disableAnimationsOf(context)) {
+      // "Remove animations" is on: show the full logo, still, for 0.6 s.
+      _logo.value = _logoComplete;
+      await Future<void>.delayed(const Duration(milliseconds: 600));
+      return true;
+    }
+    await _logo.animateTo(_logoComplete);
+    return false;
+  }
+
+  /// Job B. Decides which screen comes after the splash.
+  Future<Widget> _chooseNextScreen() async {
+    // 1. Wait until Firebase is ready. If it fails (no Internet, tests),
+    //    continue anyway: the login screen will show the problem.
     try {
       await widget.startup;
-    } catch (_) {
-      // Firebase could not start: continue signed-out rather than crash on
-      // the launch screen. Sign-in will report the problem.
-    }
+    } catch (_) {}
+
+    // 2. Is someone still logged in from last time?
+    final signedIn = await _isSignedIn();
     if (!mounted) return const SizedBox.shrink();
 
-    final signedIn = await _restoreSession();
-    if (!mounted) return const SizedBox.shrink();
+    // 3. If yes, start loading the listings now, during the animation.
     final app = context.read<AppController>();
-    if (signedIn) {
-      // Start loading the feed now instead of after the splash.
-      app.startFirestoreCatalogStream();
-    }
-    return switch (resolveSplashDestination(
+    if (signedIn) app.startFirestoreCatalogStream();
+
+    // 4. Choose the screen (the rule is in splash_destination.dart).
+    final destination = resolveSplashDestination(
       onboardingDone: app.onboardingDone,
       signedIn: signedIn,
-    )) {
-      SplashDestination.onboarding => const OnboardingScreen(),
-      SplashDestination.login => const LoginScreen(),
-      SplashDestination.marketplace => const MarketplaceShell(),
-    };
+    );
+    switch (destination) {
+      case SplashDestination.marketplace:
+        return const MarketplaceShell();
+      case SplashDestination.login:
+        return const LoginScreen();
+      case SplashDestination.onboarding:
+        return const OnboardingScreen();
+    }
   }
 
-  Future<bool> _restoreSession() async {
+  /// Firebase remembers the login between launches. Reading it can take a
+  /// moment, so we wait at most 1.5 s.
+  Future<bool> _isSignedIn() async {
     try {
       final auth = FirebaseAuth.instance;
       if (auth.currentUser != null) return true;
-      // The persisted session may still be loading; wait briefly.
       final user = await auth.authStateChanges().first.timeout(
         const Duration(milliseconds: 1500),
       );
       return user != null;
     } catch (_) {
-      return false; // Firebase not initialised (tests) or timed out.
+      return false; // Firebase not started (tests) or too slow.
     }
   }
 
   @override
   Widget build(BuildContext context) {
-    final splash = AnnotatedRegion<SystemUiOverlayStyle>(
-      value: SystemUiOverlayStyle.dark.copyWith(
-        statusBarColor: Colors.transparent,
-        systemNavigationBarColor: Colors.white,
-      ),
-      child: AnimatedBuilder(
-        animation: _controller,
-        builder: (context, child) {
-          final fade = Curves.easeOut.transform(
-            ((_controller.value -
-                        SplashTimeline.fraction(SplashTimeline.exit)) /
-                    (1 - SplashTimeline.fraction(SplashTimeline.exit)))
-                .clamp(0.0, 1.0),
-          );
-          return Opacity(
-            opacity: 1 - fade,
-            child: ColoredBox(
-              // The brand background is always white, also in dark mode,
-              // matching the native Android launch window.
-              color: Colors.white,
-              child: Center(
-                child: Semantics(
-                  image: true,
-                  label: '9ach! student marketplace',
-                  child: NineachBrandMark(progress: _controller.value),
-                ),
-              ),
+    return AnnotatedRegion<SystemUiOverlayStyle>(
+      // Dark status-bar icons, because the splash is always white.
+      value: SystemUiOverlayStyle.dark,
+      child: Scaffold(
+        backgroundColor: Colors.white,
+        body: Center(
+          // AnimatedBuilder redraws the logo every time _logo changes.
+          child: AnimatedBuilder(
+            animation: _logo,
+            builder: (context, _) => Semantics(
+              image: true,
+              label: '9ach! student marketplace',
+              child: NineachBrandMark(progress: _logo.value),
             ),
-          );
-        },
+          ),
+        ),
       ),
-    );
-
-    return Stack(
-      fit: StackFit.expand,
-      children: [
-        if (_destination != null)
-          ExcludeSemantics(excluding: _splashVisible, child: _destination!),
-        if (_splashVisible) AbsorbPointer(child: splash),
-      ],
     );
   }
 }

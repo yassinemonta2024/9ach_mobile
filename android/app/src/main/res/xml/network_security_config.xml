@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Android blocks plain http:// by default. The universities REST API
+     (lib/data/university_api.dart) only works over http, so it is allowed for
+     this single domain. Every other connection stays HTTPS-only. -->
+<network-security-config>
+    <domain-config cleartextTrafficPermitted="true">
+        <domain includeSubdomains="false">universities.hipolabs.com</domain>
+    </domain-config>
+</network-security-config>

@@ -4,12 +4,12 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'package:nineach/core/theme/app_theme.dart';
-import 'package:nineach/features/profile/data/profile_data.dart';
+import 'package:nineach/data/profile.dart';
 import 'package:nineach/features/profile/widgets/profile_cards.dart';
 import 'package:nineach/features/profile/widgets/profile_header.dart';
 import 'package:nineach/features/profile/widgets/profile_listings.dart';
 import 'package:nineach/features/profile/widgets/profile_ui.dart';
-import 'package:nineach/models/marketplace_models.dart';
+import 'package:nineach/models/models.dart';
 
 /// Everything the profile layout needs, already loaded by [ProfilePage].
 class ProfileViewData {

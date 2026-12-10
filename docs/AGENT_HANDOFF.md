@@ -57,7 +57,7 @@ run unless the user asks for a data mutation.
 
 ### Authentication and profiles
 
-- `FirebaseAuthRepository` (`lib/core/auth/auth_repository.dart`) performs
+- `FirebaseAuthRepository` (`lib/data/auth_repository.dart`) performs
   email/password sign-in, registration, reset requests and sign-out.
 - Registration atomically creates private `users/{uid}` and public
   `publicProfiles/{uid}` records.
@@ -186,14 +186,14 @@ one-week experiment, but no circular navigation has been implemented yet.
 
 ```text
 lib/core/firebase/firebase_services.dart               named Firestore DB
-lib/core/auth/auth_repository.dart                     Firebase auth/profile writes
+lib/data/auth_repository.dart                          Firebase auth/profile writes
 lib/data/firebase_marketplace_repository.dart          active catalogue mapping/stream
 lib/data/marketplace_write_repository.dart             listing + offer writes
 lib/state/app_controller.dart                          active catalogue stream
 lib/features/activity/activity_screen.dart             offers/activity destination
 lib/features/profile/my_listings_screen.dart           seller listing statuses
 lib/features/profile/incoming_offers_screen.dart       seller accept/refuse UI
-lib/features/messages/data/firebase_chat_repository.dart Firestore chat contract
+lib/data/firebase_chat_repository.dart                 Firestore chat contract
 lib/features/messages/firebase_chat_screen.dart        real-time chat UI
 lib/features/messages/messages_screen.dart             Firebase conversation list/fallback
 lib/features/messages/chat_screen.dart                 Firebase chat/fallback switch

@@ -3,7 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:provider/provider.dart';
 
 import 'package:nineach/core/theme/app_theme.dart';
-import 'package:nineach/data/mock_marketplace_repository.dart';
+import 'package:nineach/data/local/mock_data.dart';
 import 'package:nineach/features/profile/profile_screen.dart';
 import 'package:nineach/features/shell/marketplace_shell.dart';
 import 'package:nineach/state/app_controller.dart';
@@ -77,7 +77,7 @@ void main() {
   testWidgets('public profile hides owner-only controls', (tester) async {
     _size(tester, 390);
     await tester.pumpWidget(
-      _wrap(const ProfilePage(user: MockMarketplaceRepository.hana)),
+      _wrap(const ProfilePage(user: MockData.hana)),
     );
     await tester.pumpAndSettle();
 

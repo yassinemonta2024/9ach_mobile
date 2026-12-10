@@ -1,7 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import 'package:nineach/core/auth/auth_repository.dart';
+import 'package:nineach/data/auth.dart';
 import 'package:nineach/features/auth/login_screen.dart';
 import 'package:nineach/state/app_controller.dart';
 
@@ -34,7 +34,7 @@ class SettingsScreen extends StatelessWidget {
             title: const Text('Se déconnecter'),
             leading: const Icon(Icons.logout_rounded),
             onTap: () async {
-              await FirebaseAuthRepository().signOut();
+              await signOut();
               if (!context.mounted) return;
               Navigator.of(context).pushAndRemoveUntil(
                 MaterialPageRoute(builder: (_) => const LoginScreen()),

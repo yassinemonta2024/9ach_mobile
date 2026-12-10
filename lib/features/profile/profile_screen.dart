@@ -8,10 +8,10 @@ import 'package:provider/provider.dart';
 
 import 'package:nineach/core/firebase/firebase_services.dart';
 import 'package:nineach/core/navigation/app_navigation.dart';
-import 'package:nineach/data/mock_marketplace_repository.dart';
+import 'package:nineach/data/local/mock_data.dart';
 import 'package:nineach/features/favorites/favorites_screen.dart';
 import 'package:nineach/features/messages/messages_screen.dart';
-import 'package:nineach/features/profile/data/profile_data.dart';
+import 'package:nineach/data/profile.dart';
 import 'package:nineach/features/profile/edit_profile_screen.dart';
 import 'package:nineach/features/profile/incoming_offers_screen.dart';
 import 'package:nineach/features/profile/my_listings_screen.dart';
@@ -22,7 +22,7 @@ import 'package:nineach/features/profile/widgets/profile_ui.dart';
 import 'package:nineach/features/report/report_screen.dart';
 import 'package:nineach/features/search/search_screen.dart';
 import 'package:nineach/features/sell/create_listing_screen.dart';
-import 'package:nineach/models/marketplace_models.dart';
+import 'package:nineach/models/models.dart';
 import 'package:nineach/shared/widgets/action_feedback.dart';
 import 'package:nineach/state/app_controller.dart';
 
@@ -33,7 +33,7 @@ class ProfileScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final firebaseUser = currentFirebaseUserOrNull();
     if (firebaseUser == null) {
-      return const ProfilePage(user: MockMarketplaceRepository.me, mine: true);
+      return const ProfilePage(user: MockData.me, mine: true);
     }
 
     return StreamBuilder<DocumentSnapshot<Map<String, dynamic>>>(
@@ -122,14 +122,13 @@ class _ProfilePageState extends State<ProfilePage> {
       _publicProfile = _listings = _reviews = null;
       return;
     }
-    final source = ProfileDataSource();
     final id = widget.user.id;
-    _publicProfile = source.watchPublicProfile(id);
-    _listings = source.watchSellerListings(id).map((listings) {
+    _publicProfile = watchPublicProfile(id);
+    _listings = watchSellerListings(id).map((listings) {
       _finishRefresh();
       return listings;
     });
-    _reviews = source.watchSellerReviews(id);
+    _reviews = watchSellerReviews(id);
   }
 
   void _finishRefresh() {
@@ -157,7 +156,7 @@ class _ProfilePageState extends State<ProfilePage> {
             .where((listing) => listing.seller.id == widget.user.id)
             .toList(),
         listingsLoading: false,
-        reviews: _localReviews(app),
+        reviews: const [],
         reviewsLoading: false,
       );
     }
@@ -181,19 +180,6 @@ class _ProfilePageState extends State<ProfilePage> {
       ),
     );
   }
-
-  List<ProfileReview> _localReviews(AppController app) => [
-    for (final review in app.reviews)
-      if (app.listingById(review.listingId)?.seller.id == widget.user.id)
-        ProfileReview(
-          id: review.id,
-          authorName: 'Vous',
-          rating: review.rating,
-          comment: review.comment,
-          listingId: review.listingId,
-          createdAt: review.createdAt,
-        ),
-  ];
 
   Widget _view(
     AppController app, {

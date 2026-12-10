@@ -1,6 +1,6 @@
 import 'package:flutter/material.dart';
 
-import 'package:nineach/models/marketplace_models.dart';
+import 'package:nineach/models/models.dart';
 import 'package:nineach/shared/widgets/fade_slide_in.dart';
 import 'package:nineach/shared/widgets/listing_card.dart';
 

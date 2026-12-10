@@ -3,10 +3,10 @@ import 'package:provider/provider.dart';
 
 import 'package:nineach/core/navigation/app_navigation.dart';
 import 'package:nineach/core/theme/app_theme.dart';
-import 'package:nineach/data/mock_marketplace_repository.dart';
+import 'package:nineach/data/local/mock_data.dart';
 import 'package:nineach/features/messages/chat_screen.dart';
 import 'package:nineach/features/profile/profile_screen.dart';
-import 'package:nineach/models/marketplace_models.dart';
+import 'package:nineach/models/models.dart';
 import 'package:nineach/shared/widgets/avatar.dart';
 import 'package:nineach/shared/widgets/green_action_button.dart';
 import 'package:nineach/shared/widgets/square_icon_button.dart';
@@ -46,7 +46,7 @@ class SellerCard extends StatelessWidget {
     final ads = app.listings
         .where((l) => l.seller.id == seller.id && l.isAvailable)
         .length;
-    final mine = seller.id == MockMarketplaceRepository.me.id;
+    final mine = seller.id == MockData.me.id;
 
     void openChat() {
       Navigator.pop(context);
