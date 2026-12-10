@@ -21,6 +21,11 @@ class MarketplaceCategoryRepository {
     'Mode',
     'Logement',
     'Fournitures',
+    'Mobilité',
+    'Sport & loisirs',
+    'Jeux & consoles',
+    'Beauté & soins',
+    'Maison & cuisine',
     'Autres',
   ];
 

@@ -18,6 +18,11 @@ void main() {
           'Logement',
           'Fournitures',
           'Autres',
+          'Mobilité',
+          'Sport & loisirs',
+          'Jeux & consoles',
+          'Beauté & soins',
+          'Maison & cuisine',
         ]),
       );
     },

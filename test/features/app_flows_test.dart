@@ -280,7 +280,7 @@ void main() {
     expect(find.text('Parcourir par catégorie'), findsOneWidget);
     expect(find.text('Livres'), findsWidgets);
     expect(find.text('Tech'), findsWidgets);
-    expect(find.text('Recent'), findsOneWidget);
+    expect(find.text('Mobilité'), findsOneWidget);
 
     await tester.tap(find.text('Tech').first);
     await tester.pumpAndSettle();

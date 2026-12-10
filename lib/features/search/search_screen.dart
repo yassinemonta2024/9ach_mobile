@@ -32,6 +32,12 @@ class _SearchScreenState extends State<SearchScreen> {
     'Logement': (Icons.chair_alt_rounded, Color(0xFFDDF4DE)),
     'Mode': (Icons.checkroom_rounded, Color(0xFFF4D7E7)),
     'Fournitures': (Icons.edit_note_rounded, Color(0xFFFFEAB3)),
+    'Mobilité': (Icons.directions_bike_rounded, Color(0xFFD8EBFF)),
+    'Sport & loisirs': (Icons.sports_basketball_rounded, Color(0xFFE4DEF8)),
+    'Jeux & consoles': (Icons.sports_esports_rounded, Color(0xFFDDF4EE)),
+    'Beauté & soins': (Icons.spa_rounded, Color(0xFFFBE0D5)),
+    'Maison & cuisine': (Icons.kitchen_outlined, Color(0xFFFFE7B6)),
+    'Autres': (Icons.more_horiz_rounded, Color(0xFFE7EBF0)),
   };
 
   @override
