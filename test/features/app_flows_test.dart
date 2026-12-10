@@ -296,6 +296,9 @@ void main() {
     expect(find.text('NOUVELLE ANNONCE'), findsOneWidget);
     expect(find.text('PHOTOS'), findsOneWidget);
     expect(find.text('LES ESSENTIELS'), findsOneWidget);
+    await tester.tap(find.text('Modifier'));
+    await tester.pumpAndSettle();
+    expect(find.text('Importer depuis l’appareil'), findsOneWidget);
   });
 }
 
