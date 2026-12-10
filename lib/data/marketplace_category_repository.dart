@@ -85,6 +85,9 @@ class MarketplaceCategoryRepository {
   Future<void> createCategory(String name) async {
     final user = _requireUser();
     final normalizedName = _validateName(name);
+    if (defaultCategoryNames.contains(normalizedName)) {
+      throw const AuthException('Cette catégorie existe déjà.');
+    }
     final reference = _db.collection('categories').doc(normalizedName);
     await _db.runTransaction((transaction) async {
       if ((await transaction.get(reference)).exists) {
@@ -109,6 +112,9 @@ class MarketplaceCategoryRepository {
     final oldName = _validateName(currentName);
     final normalizedName = _validateName(newName);
     if (oldName == normalizedName) return;
+    if (defaultCategoryNames.contains(normalizedName)) {
+      throw const AuthException('Cette catégorie existe déjà.');
+    }
 
     final oldReference = _db.collection('categories').doc(oldName);
     final newReference = _db.collection('categories').doc(normalizedName);

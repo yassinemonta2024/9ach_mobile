@@ -74,6 +74,20 @@ class _FirebaseChatScreenState extends State<FirebaseChatScreen> {
         message: error.message,
         tone: ActionFeedbackTone.error,
       );
+    } on FirebaseException {
+      if (!mounted) return;
+      showActionFeedback(
+        context,
+        message: 'Impossible d’envoyer le message. Vérifie ta connexion et réessaie.',
+        tone: ActionFeedbackTone.error,
+      );
+    } on Object {
+      if (!mounted) return;
+      showActionFeedback(
+        context,
+        message: 'Impossible d’envoyer le message. Réessaie dans un instant.',
+        tone: ActionFeedbackTone.error,
+      );
     } finally {
       if (mounted) setState(() => _sending = false);
     }

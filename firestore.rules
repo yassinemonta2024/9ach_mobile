@@ -52,7 +52,11 @@ service cloud.firestore {
           )
           || (
             !exists(/databases/$(database)/documents/categories/$(name))
-            && name in ['Livres', 'Tech', 'Mode', 'Logement', 'Fournitures', 'Autres']
+            && name in [
+              'Livres', 'Tech', 'Mode', 'Logement', 'Fournitures',
+              'Mobilité', 'Sport & loisirs', 'Jeux & consoles',
+              'Beauté & soins', 'Maison & cuisine', 'Autres',
+            ]
           )
         );
     }

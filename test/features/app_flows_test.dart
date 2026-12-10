@@ -288,6 +288,25 @@ void main() {
     expect(find.text('Laptop 14 pouces + sac'), findsOneWidget);
   });
 
+  testWidgets('keeps browse-category cards in two columns in a narrow pane', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(760, 844);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(
+      _wrap(
+        const Center(child: SizedBox(width: 360, child: SearchScreen())),
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final card = find
+        .ancestor(of: find.text('Livres').last, matching: find.byType(Ink))
+        .first;
+    expect(tester.getSize(card).width, lessThanOrEqualTo(160));
+  });
+
   testWidgets('shows the one-page professional listing composer', (
     tester,
   ) async {
