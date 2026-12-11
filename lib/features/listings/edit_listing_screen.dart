@@ -1,11 +1,14 @@
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 
 import 'package:nineach/data/auth.dart';
 import 'package:nineach/core/utils/formatters.dart';
 import 'package:nineach/core/utils/validators.dart';
 import 'package:nineach/data/categories.dart';
+import 'package:nineach/data/cloudinary_listing_photo_uploader.dart';
 import 'package:nineach/data/listings.dart';
+import 'package:nineach/features/listings/widgets/listing_photos_editor.dart';
 import 'package:nineach/models/models.dart';
 import 'package:nineach/shared/widgets/action_feedback.dart';
 
@@ -30,8 +33,16 @@ class _EditListingScreenState extends State<EditListingScreen> {
   late final TextEditingController _price = TextEditingController(
     text: widget.listing.price.toStringAsFixed(0),
   );
+  late final TextEditingController _location = TextEditingController(
+    text: widget.listing.location,
+  );
   late String _category = widget.listing.category;
   late ListingCondition _condition = widget.listing.condition;
+  late List<EditablePhoto> _photos = [
+    for (final url in widget.listing.images) EditablePhoto.remote(url),
+  ];
+  final _picker = ImagePicker();
+  final _uploader = CloudinaryListingPhotoUploader();
   bool _saving = false;
 
   @override
@@ -39,12 +50,21 @@ class _EditListingScreenState extends State<EditListingScreen> {
     _title.dispose();
     _description.dispose();
     _price.dispose();
+    _location.dispose();
     super.dispose();
   }
 
   Future<void> _save() async {
     if (!_formKey.currentState!.validate()) return;
     if (_saving) return;
+    if (_photos.isEmpty) {
+      showActionFeedback(
+        context,
+        message: 'Garde au moins une photo.',
+        tone: ActionFeedbackTone.error,
+      );
+      return;
+    }
     setState(() => _saving = true);
     try {
       if (_category != widget.listing.category &&
@@ -53,19 +73,29 @@ class _EditListingScreenState extends State<EditListingScreen> {
           'Choisis une catégorie active pour cette annonce.',
         );
       }
+      final urls = await uploadListingPhotos(_photos, _uploader);
       await updateListing(
         listingId: widget.listing.id,
         title: _title.text,
         description: _description.text,
         priceTnd: parsePrice(_price.text)!,
+        currentPriceTnd: widget.listing.price,
+        location: _location.text,
         category: _category,
         condition: _condition,
-        imageUrl: widget.listing.image,
+        imageUrls: urls,
       );
       if (!mounted) return;
       // Chapitre 4 §3.3: go back and send a value to the previous screen,
       // which shows the confirmation (see MyListingsScreen).
       Navigator.pop(context, true);
+    } on ListingPhotoUploadException catch (error) {
+      if (!mounted) return;
+      showActionFeedback(
+        context,
+        message: error.message,
+        tone: ActionFeedbackTone.error,
+      );
     } on AuthException catch (error) {
       if (!mounted) return;
       showActionFeedback(
@@ -93,6 +123,15 @@ class _EditListingScreenState extends State<EditListingScreen> {
       child: ListView(
         padding: const EdgeInsets.all(20),
         children: [
+          const Text('Photos', style: TextStyle(fontWeight: FontWeight.w800)),
+          const SizedBox(height: 8),
+          ListingPhotosEditor(
+            photos: _photos,
+            picker: _picker,
+            enabled: !_saving,
+            onChanged: (photos) => setState(() => _photos = photos),
+          ),
+          const SizedBox(height: 18),
           TextFormField(
             controller: _title,
             validator: validateTitle,
@@ -116,6 +155,23 @@ class _EditListingScreenState extends State<EditListingScreen> {
             decoration: const InputDecoration(
               labelText: 'Prix',
               suffixText: 'TND',
+              helperText:
+                  'Baisser le prix prévient les étudiants qui ont mis '
+                  'l’annonce en favori.',
+            ),
+          ),
+          const SizedBox(height: 12),
+          TextFormField(
+            controller: _location,
+            maxLength: 120,
+            textCapitalization: TextCapitalization.words,
+            validator: (value) => (value ?? '').trim().isEmpty
+                ? 'Indique où remettre l’article.'
+                : null,
+            decoration: const InputDecoration(
+              labelText: 'Localisation',
+              hintText: 'Ex. El Manar, INSAT, La Marsa',
+              prefixIcon: Icon(Icons.location_on_outlined),
             ),
           ),
           const SizedBox(height: 18),

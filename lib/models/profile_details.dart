@@ -10,6 +10,7 @@ class ProfileReview {
     required this.rating,
     required this.comment,
     this.listingId,
+    this.sellerId,
     this.createdAt,
   });
 
@@ -18,24 +19,28 @@ class ProfileReview {
   final int rating;
   final String comment;
   final String? listingId;
+  final String? sellerId;
   final DateTime? createdAt;
 }
 
 /// Optional public-profile fields that are not part of [UserProfile].
 class ProfileDetails {
-  const ProfileDetails({this.memberSince, this.bio});
+  const ProfileDetails({this.memberSince, this.bio, this.studyLevel});
 
   final DateTime? memberSince;
   final String? bio;
+  final String? studyLevel;
 
   static const empty = ProfileDetails();
 }
 
 ProfileDetails profileDetailsFrom(Map<String, dynamic>? data) {
-  final bio = data?['bio'];
+  String? optional(Object? value) =>
+      value is String && value.trim().isNotEmpty ? value.trim() : null;
   return ProfileDetails(
     memberSince: (data?['createdAt'] as Timestamp?)?.toDate(),
-    bio: bio is String && bio.trim().isNotEmpty ? bio.trim() : null,
+    bio: optional(data?['bio']),
+    studyLevel: optional(data?['studyLevel']),
   );
 }
 
@@ -57,6 +62,8 @@ UserProfile mergePublicProfile(UserProfile base, Map<String, dynamic>? data) {
     location: text(data['location'], base.location),
     rating: (data['ratingAverage'] as num?)?.toDouble() ?? base.rating,
     reviewCount: (data['reviewCount'] as num?)?.toInt() ?? base.reviewCount,
+    photoUrl: text(data['photoUrl'], base.photoUrl),
+    phone: text(data['phone'], base.phone),
   );
 }
 
@@ -71,6 +78,7 @@ ProfileReview reviewFromFirestore(String id, Map<String, dynamic> data) {
     rating: ((data['rating'] as num?)?.toInt() ?? 0).clamp(0, 5),
     comment: comment is String ? comment.trim() : '',
     listingId: data['listingId'] as String?,
+    sellerId: data['sellerId'] as String?,
     createdAt: (data['createdAt'] as Timestamp?)?.toDate(),
   );
 }

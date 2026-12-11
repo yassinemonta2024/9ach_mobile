@@ -64,7 +64,7 @@ class _SuspendedAccountScreenState extends State<SuspendedAccountScreen> {
               ),
               const SizedBox(height: 10),
               const Text(
-                'Ton accès à la marketplace a été suspendu par la modération. '
+                'Ton accès à la marketplace a été suspendu par l’administration. '
                 'Tu peux contacter l’équipe 9ach pour demander une révision.',
                 textAlign: TextAlign.center,
                 style: TextStyle(color: AppColors.muted, height: 1.45),

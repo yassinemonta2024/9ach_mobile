@@ -3,6 +3,7 @@ import 'package:provider/provider.dart';
 
 import 'package:nineach/core/theme/app_theme.dart';
 import 'package:nineach/data/categories.dart';
+import 'package:nineach/features/search/widgets/search_filters_sheet.dart';
 import 'package:nineach/models/models.dart';
 import 'package:nineach/services/search_service.dart';
 import 'package:nineach/shared/widgets/square_icon_button.dart';
@@ -20,7 +21,8 @@ class _SearchScreenState extends State<SearchScreen> {
   final controller = TextEditingController();
   String term = '';
   String? category;
-  bool underFifty = false;
+  SearchFilters filters = const SearchFilters();
+  final _focus = FocusNode();
   bool hasSearched = false;
   bool showingSaved = false;
   late final _activeCategories = watchActiveCategories();
@@ -42,6 +44,7 @@ class _SearchScreenState extends State<SearchScreen> {
   @override
   void dispose() {
     controller.dispose();
+    _focus.dispose();
     super.dispose();
   }
 
@@ -66,21 +69,53 @@ class _SearchScreenState extends State<SearchScreen> {
     setState(() {
       term = '';
       category = null;
-      underFifty = false;
+      filters = const SearchFilters();
     });
   }
 
   @override
   Widget build(BuildContext context) {
     final app = context.watch<AppController>();
-    final hasFilters = category != null || underFifty;
+    final hasFilters = category != null || filters.count > 0;
     final showResults = hasSearched || term.trim().isNotEmpty || hasFilters;
-    final items = MarketplaceSearch.search(
+    List<Listing> resultsFor(SearchFilters f) => MarketplaceSearch.search(
       app.listings,
       query: term,
       category: category,
-      maxPrice: underFifty ? 50 : null,
+      minPrice: f.minPrice,
+      maxPrice: f.maxPrice,
+      conditions: f.conditions,
+      institution: f.institution,
+      location: f.location,
+      sort: f.sort,
     );
+    final items = resultsFor(filters);
+    final suggestions = _focus.hasFocus
+        ? MarketplaceSearch.suggestions(
+            app.listings,
+            term,
+          ).where((s) => s.toLowerCase() != term.trim().toLowerCase()).toList()
+        : const <String>[];
+    Future<void> openFilters() async {
+      final highest = app.listings.fold<double>(
+        0,
+        (max, l) => l.price > max ? l.price : max,
+      );
+      final next = await showSearchFiltersSheet(
+        context,
+        initial: filters,
+        highestPrice: highest,
+        countResults: (f) => resultsFor(f).length,
+        locations: MarketplaceSearch.locations(app.listings),
+      );
+      if (next != null && mounted) {
+        setState(() {
+          filters = next;
+          hasSearched = true;
+        });
+      }
+    }
+
     return Scaffold(
       body: SafeArea(
         child: Column(
@@ -130,10 +165,13 @@ class _SearchScreenState extends State<SearchScreen> {
               padding: const EdgeInsets.symmetric(horizontal: 20),
               child: TextField(
                 controller: controller,
+                focusNode: _focus,
                 autofocus: Navigator.canPop(context),
                 onChanged: updateTerm,
+                onTap: () => setState(() {}),
                 onSubmitted: (value) {
                   if (value.trim().isNotEmpty) app.saveSearch(value.trim());
+                  setState(() {});
                 },
                 decoration: InputDecoration(
                   hintText: 'Rechercher un article, vendeur ou marque',
@@ -146,6 +184,38 @@ class _SearchScreenState extends State<SearchScreen> {
                 ),
               ),
             ),
+            if (suggestions.isNotEmpty)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 6, 20, 0),
+                child: Material(
+                  color: AppColors.surface,
+                  elevation: 2,
+                  borderRadius: BorderRadius.circular(14),
+                  clipBehavior: Clip.antiAlias,
+                  child: Column(
+                    children: [
+                      for (final suggestion in suggestions)
+                        ListTile(
+                          dense: true,
+                          leading: const Icon(
+                            Icons.north_west_rounded,
+                            size: 18,
+                          ),
+                          title: Text(
+                            suggestion,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          onTap: () {
+                            useSearch(suggestion);
+                            app.saveSearch(suggestion);
+                            _focus.unfocus();
+                          },
+                        ),
+                    ],
+                  ),
+                ),
+              ),
             const SizedBox(height: 14),
             StreamBuilder<List<MarketplaceCategory>>(
               stream: _activeCategories,
@@ -178,12 +248,15 @@ class _SearchScreenState extends State<SearchScreen> {
                         padding: const EdgeInsets.symmetric(horizontal: 20),
                         children: [
                           FilterChip(
-                            label: const Text('≤ 50 TND'),
-                            selected: underFifty,
-                            onSelected: (value) => setState(() {
-                              underFifty = value;
-                              hasSearched = true;
-                            }),
+                            avatar: const Icon(Icons.tune_rounded, size: 18),
+                            label: Text(
+                              filters.count == 0
+                                  ? 'Filtres et tri'
+                                  : 'Filtres (${filters.count})',
+                            ),
+                            selected: filters.count > 0,
+                            showCheckmark: false,
+                            onSelected: (_) => openFilters(),
                           ),
                           const SizedBox(width: 8),
                           ...categories.map(
@@ -291,13 +364,13 @@ class _SearchDiscovery extends StatelessWidget {
         Row(
           children: [
             _SearchHistoryTab(
-              label: 'Recent',
+              label: 'Récentes',
               selected: !showingSaved,
               onTap: () => onTabChanged(false),
             ),
             const SizedBox(width: 26),
             _SearchHistoryTab(
-              label: 'Enregistre',
+              label: 'Enregistrées',
               selected: showingSaved,
               onTap: () => onTabChanged(true),
             ),
@@ -314,7 +387,7 @@ class _SearchDiscovery extends StatelessWidget {
             child: Text(
               showingSaved
                   ? 'Enregistre une recherche pour la retrouver ici.'
-                  : 'Tes recherches recentes apparaitront ici.',
+                  : 'Tes recherches récentes apparaîtront ici.',
               style: const TextStyle(color: AppColors.ink),
             ),
           )
@@ -460,7 +533,7 @@ class _SearchResults extends StatelessWidget {
               ),
               SizedBox(height: 6),
               Text(
-                'Essaie une autre categorie ou un budget plus large.',
+                'Essaie une autre catégorie ou élargis les filtres.',
                 textAlign: TextAlign.center,
                 style: TextStyle(color: AppColors.muted),
               ),

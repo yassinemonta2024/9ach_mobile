@@ -225,8 +225,19 @@ void main() {
     expect(find.text('NOUVELLE ANNONCE'), findsOneWidget);
     expect(find.text('PHOTOS'), findsOneWidget);
     expect(find.text('LES ESSENTIELS'), findsOneWidget);
-    await tester.tap(find.text('Modifier'));
+    await tester.tap(find.bySemanticsLabel('Ajouter des photos'));
     await tester.pumpAndSettle();
-    expect(find.text('Importer depuis l’appareil'), findsOneWidget);
+    expect(find.text('Prendre une photo'), findsOneWidget);
+    expect(find.text('Choisir dans la galerie'), findsOneWidget);
+    expect(find.textContaining('5 restantes'), findsOneWidget);
+    Navigator.of(tester.element(find.text('Prendre une photo'))).pop();
+    await tester.pumpAndSettle();
+
+    await tester.scrollUntilVisible(
+      find.text('ENREGISTRER EN BROUILLON'),
+      300,
+      scrollable: find.byType(Scrollable).first,
+    );
+    expect(find.text('ENREGISTRER EN BROUILLON'), findsOneWidget);
   });
 }

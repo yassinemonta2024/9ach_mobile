@@ -6,7 +6,6 @@ import 'package:nineach/core/navigation/app_navigation.dart';
 import 'package:nineach/core/theme/app_theme.dart';
 import 'package:nineach/features/offers/received_offers_screen.dart';
 import 'package:nineach/features/listings/my_listings_screen.dart';
-import 'package:nineach/features/moderation/moderation_screen.dart';
 import 'package:nineach/features/reviews/review_screen.dart';
 import 'package:nineach/models/models.dart';
 import 'package:nineach/state/app_controller.dart';
@@ -56,7 +55,6 @@ class ActivityScreen extends StatelessWidget {
             subtitle: 'Disponibles, réservées et vendues',
             onTap: () => go(context, const MyListingsScreen()),
           ),
-          const _ModeratorEntry(),
           const SizedBox(height: 26),
           const Text(
             'OFFRES RÉCENTES',
@@ -102,23 +100,6 @@ class _ActivityAction extends StatelessWidget {
     subtitle: Text(subtitle),
     trailing: const Icon(Icons.chevron_right_rounded),
   );
-}
-
-class _ModeratorEntry extends StatelessWidget {
-  const _ModeratorEntry();
-
-  @override
-  Widget build(BuildContext context) {
-    if (!context.watch<AppController>().access.isModerator) {
-      return const SizedBox.shrink();
-    }
-    return _ActivityAction(
-      icon: Icons.admin_panel_settings_outlined,
-      title: 'Modération',
-      subtitle: 'Traiter les signalements',
-      onTap: () => go(context, const ModerationScreen()),
-    );
-  }
 }
 
 class _OfferCard extends StatelessWidget {

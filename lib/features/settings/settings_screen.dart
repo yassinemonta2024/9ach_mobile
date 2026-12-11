@@ -5,6 +5,7 @@ import 'package:nineach/core/navigation/app_navigation.dart';
 import 'package:nineach/data/auth.dart';
 import 'package:nineach/features/auth/login_screen.dart';
 import 'package:nineach/features/profile/edit_profile_screen.dart';
+import 'package:nineach/features/settings/change_password_screen.dart';
 import 'package:nineach/shared/widgets/action_feedback.dart';
 import 'package:nineach/state/app_controller.dart';
 
@@ -13,15 +14,52 @@ class SettingsScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final app = context.read<AppController>();
+    final app = context.watch<AppController>();
     return Scaffold(
       appBar: AppBar(title: const Text('Paramètres')),
       body: ListView(
         children: [
+          const _SectionTitle('Compte'),
           ListTile(
             title: const Text('Modifier mon profil'),
             leading: const Icon(Icons.person_outline_rounded),
             onTap: () => go(context, const EditProfileScreen()),
+          ),
+          ListTile(
+            title: const Text('Changer le mot de passe'),
+            leading: const Icon(Icons.lock_reset_rounded),
+            onTap: () => go(context, const ChangePasswordScreen()),
+          ),
+          const _SectionTitle('Notifications'),
+          SwitchListTile(
+            secondary: const Icon(Icons.notifications_active_outlined),
+            title: const Text('Alertes dans l’application'),
+            subtitle: const Text(
+              'Nouveau message, offre, baisse de prix sur un favori, avis.',
+            ),
+            value: app.inAppAlerts,
+            onChanged: app.setInAppAlerts,
+          ),
+          const _SectionTitle('Application'),
+          ListTile(
+            title: const Text('À propos de 9ach!'),
+            leading: const Icon(Icons.info_outline_rounded),
+            onTap: () => showAboutDialog(
+              context: context,
+              applicationName: '9ach!',
+              applicationVersion: '1.0.0',
+              applicationLegalese:
+                  'FLT17 – Student Marketplace App\n'
+                  'Oubeyd Kechiche · Yassine Saidi\n'
+                  'Mini-projet Flutter, décembre 2026',
+              children: const [
+                SizedBox(height: 12),
+                Text(
+                  'Achète, vends et échange entre étudiants de ton campus : '
+                  'livres, matériel, logement et plus encore.',
+                ),
+              ],
+            ),
           ),
           const Divider(),
           ListTile(
@@ -73,6 +111,27 @@ class SettingsScreen extends StatelessWidget {
       );
     }
   }
+}
+
+class _SectionTitle extends StatelessWidget {
+  const _SectionTitle(this.text);
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(16, 18, 16, 4),
+    child: Semantics(
+      header: true,
+      child: Text(
+        text.toUpperCase(),
+        style: TextStyle(
+          fontSize: 12,
+          fontWeight: FontWeight.w800,
+          color: Theme.of(context).colorScheme.primary,
+        ),
+      ),
+    ),
+  );
 }
 
 /// Asks for the password; closes with it (or with null on "Annuler").

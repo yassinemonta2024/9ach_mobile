@@ -23,18 +23,21 @@ class Avatar extends StatelessWidget {
           width: size,
           height: size,
           alignment: Alignment.center,
+          clipBehavior: Clip.antiAlias,
           decoration: BoxDecoration(
             color: AppColors.tileFor(user.id),
             borderRadius: BorderRadius.circular(size * .3),
           ),
-          child: Text(
-            user.initials,
-            style: TextStyle(
-              color: AppColors.ink,
-              fontWeight: FontWeight.w700,
-              fontSize: size * .34,
-            ),
-          ),
+          child: user.photoUrl.isEmpty
+              ? _initials()
+              : Image.network(
+                  user.photoUrl,
+                  width: size,
+                  height: size,
+                  fit: BoxFit.cover,
+                  semanticLabel: 'Photo de ${user.name}',
+                  errorBuilder: (_, _, _) => _initials(),
+                ),
         ),
         if (online)
           Positioned(
@@ -51,6 +54,15 @@ class Avatar extends StatelessWidget {
             ),
           ),
       ],
+    ),
+  );
+
+  Widget _initials() => Text(
+    user.initials,
+    style: TextStyle(
+      color: AppColors.ink,
+      fontWeight: FontWeight.w700,
+      fontSize: size * .34,
     ),
   );
 }

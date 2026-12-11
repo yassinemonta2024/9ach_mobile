@@ -5,7 +5,10 @@ import 'package:nineach/core/navigation/app_navigation.dart';
 import 'package:nineach/core/theme/app_theme.dart';
 import 'package:nineach/core/utils/formatters.dart';
 import 'package:nineach/features/activity/activity_screen.dart';
+import 'package:nineach/features/favorites/favorites_screen.dart';
+import 'package:nineach/features/listings/listing_detail_screen.dart';
 import 'package:nineach/features/messages/chat_screen.dart';
+import 'package:nineach/features/profile/profile_screen.dart';
 import 'package:nineach/features/offers/received_offers_screen.dart';
 import 'package:nineach/models/models.dart';
 import 'package:nineach/state/app_controller.dart';
@@ -63,7 +66,7 @@ class NotificationsScreen extends StatelessWidget {
                       color: AppColors.muted,
                     ),
                   ),
-                  onTap: () => go(context, _pageFor(notification)),
+                  onTap: () => go(context, _pageFor(app, notification)),
                 );
               },
             ),
@@ -74,10 +77,15 @@ class NotificationsScreen extends StatelessWidget {
     NotificationKind.offerReceived => Icons.handshake_outlined,
     NotificationKind.offerAnswered => Icons.task_alt_rounded,
     NotificationKind.message => Icons.chat_bubble_outline_rounded,
+    NotificationKind.priceDrop => Icons.trending_down_rounded,
+    NotificationKind.reviewReceived => Icons.star_outline_rounded,
   };
 
-  static Widget _pageFor(AppNotification notification) {
+  static Widget _pageFor(AppController app, AppNotification notification) {
     final thread = notification.thread;
+    final listing = notification.listingId == null
+        ? null
+        : app.listingById(notification.listingId!);
     return switch (notification.kind) {
       NotificationKind.offerReceived => const ReceivedOffersScreen(),
       NotificationKind.offerAnswered => const ActivityScreen(),
@@ -85,6 +93,11 @@ class NotificationsScreen extends StatelessWidget {
         listing: thread!.listing,
         otherUser: thread.otherUser,
       ),
+      NotificationKind.priceDrop when listing != null => ListingDetailScreen(
+        item: listing,
+      ),
+      NotificationKind.priceDrop => const FavoritesScreen(),
+      NotificationKind.reviewReceived => const ProfileScreen(),
     };
   }
 }

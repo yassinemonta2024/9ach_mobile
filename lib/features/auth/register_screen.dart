@@ -41,7 +41,12 @@ class _RegisterScreenState extends State<RegisterScreen> {
   Future<void> _chooseUniversity() async {
     final result = await Navigator.push<String>(
       context,
-      MaterialPageRoute(builder: (context) => const UniversityPickerScreen()),
+      MaterialPageRoute(
+        builder: (context) => UniversityPickerScreen(
+          selected: _school.text.trim(),
+          allowCustom: true,
+        ),
+      ),
     );
     if (!mounted || result == null) return;
     setState(() => _school.text = result);

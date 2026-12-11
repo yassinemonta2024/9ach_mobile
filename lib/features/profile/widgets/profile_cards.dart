@@ -8,13 +8,25 @@ import 'package:nineach/shared/widgets/press_scale.dart';
 import 'package:nineach/models/models.dart';
 
 class ProfileInfoRow {
-  const ProfileInfoRow(this.icon, this.text, {this.label});
+  const ProfileInfoRow(
+    this.icon,
+    this.text, {
+    this.label,
+    this.actionIcon,
+    this.actionTooltip,
+    this.onAction,
+  });
 
   final IconData icon;
   final String text;
 
   /// Optional small label above [text] (used in the detailed À propos tab).
   final String? label;
+
+  /// Optional trailing button, e.g. "copy the phone number".
+  final IconData? actionIcon;
+  final String? actionTooltip;
+  final VoidCallback? onAction;
 }
 
 /// White card with a heading and icon rows.
@@ -60,6 +72,13 @@ class ProfileInfoCard extends StatelessWidget {
                         ],
                       ),
               ),
+              if (row.actionIcon != null && row.onAction != null)
+                IconButton(
+                  tooltip: row.actionTooltip,
+                  visualDensity: VisualDensity.compact,
+                  icon: Icon(row.actionIcon, color: AppColors.accent),
+                  onPressed: row.onAction,
+                ),
             ],
           ),
         ],

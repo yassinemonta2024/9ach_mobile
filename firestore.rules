@@ -107,9 +107,34 @@ service cloud.firestore {
         'school',
         'field',
         'location',
+        'studyLevel',
+        'bio',
+        'photoUrl',
+        'phone',
         'createdAt',
         'updatedAt',
       ]);
+    }
+
+    // Profile photo: absent, '' or a Cloudinary HTTPS URL.
+    function validPhotoUrlField() {
+      return !request.resource.data.keys().hasAny(['photoUrl'])
+        || request.resource.data.photoUrl == ''
+        || (validText(request.resource.data.photoUrl, 2000)
+          && request.resource.data.photoUrl.matches('https://res[.]cloudinary[.]com/.*'));
+    }
+
+    // Phone: absent, '' or digits, spaces and an optional leading +.
+    function validPhoneField() {
+      return !request.resource.data.keys().hasAny(['phone'])
+        || (validOptionalText(request.resource.data.phone, 20)
+          && request.resource.data.phone.matches('[+]?[0-9 ]*'));
+    }
+
+    // Optional text: absent, or a string of at most maxLength ('' allowed).
+    function optionalTextField(key, maxLength) {
+      return !request.resource.data.keys().hasAny([key])
+        || validOptionalText(request.resource.data[key], maxLength);
     }
 
     function hasAllPublicProfileFields() {
@@ -127,7 +152,26 @@ service cloud.firestore {
       return validText(request.resource.data.displayName, 80)
         && validText(request.resource.data.school, 120)
         && validText(request.resource.data.field, 120)
-        && validText(request.resource.data.location, 120);
+        && validText(request.resource.data.location, 120)
+        && optionalTextField('studyLevel', 40)
+        && optionalTextField('bio', 80)
+        && validPhotoUrlField()
+        && validPhoneField();
+    }
+
+    // Listing gallery: absent, or 1 to 5 HTTPS image URLs.
+    function validListingGallery() {
+      return !request.resource.data.keys().hasAny(['imageUrls'])
+        || (request.resource.data.imageUrls is list
+          && request.resource.data.imageUrls.size() >= 1
+          && request.resource.data.imageUrls.size() <= 5);
+    }
+
+    function validPreviousPrice() {
+      return !request.resource.data.keys().hasAny(['previousPriceTnd'])
+        || (request.resource.data.previousPriceTnd is number
+          && request.resource.data.previousPriceTnd > 0
+          && request.resource.data.previousPriceTnd <= 100000);
     }
 
     function validListingContent() {
@@ -140,6 +184,9 @@ service cloud.firestore {
         && request.resource.data.condition in ['Neuf', 'Comme neuf', 'Très bon état', 'Bon état', 'Utilisé']
         && validText(request.resource.data.sellerName, 80)
         && validText(request.resource.data.sellerField, 120)
+        && optionalTextField('sellerSchool', 120)
+        && validListingGallery()
+        && validPreviousPrice()
         && validText(request.resource.data.location, 120);
     }
 
@@ -162,8 +209,8 @@ service cloud.firestore {
     function hasOnlyListingFields() {
       return request.resource.data.keys().hasOnly([
         'title', 'description', 'imageUrl', 'priceTnd', 'category', 'condition',
-        'sellerId', 'sellerName', 'sellerField', 'location', 'status',
-        'publishedAt', 'updatedAt',
+        'sellerId', 'sellerName', 'sellerField', 'sellerSchool', 'location',
+        'status', 'publishedAt', 'updatedAt', 'imageUrls', 'previousPriceTnd',
       ]);
     }
 
@@ -295,7 +342,8 @@ service cloud.firestore {
       // A suspended member may still read their own state so Flutter can show
       // a clear suspension screen instead of a misleading permission error.
       allow get: if ownsUser(userId) || isModerator();
-      allow list: if false;
+      // The admin dashboard lists every account to suspend or reactivate it.
+      allow list: if isModerator();
 
       allow update: if ownsUser(userId)
         && hasOnlyStoredUserFields()
@@ -369,6 +417,10 @@ service cloud.firestore {
           'school',
           'field',
           'location',
+          'studyLevel',
+          'bio',
+          'photoUrl',
+          'phone',
           'updatedAt',
         ])
         && request.resource.data.createdAt == resource.data.createdAt
@@ -384,14 +436,20 @@ service cloud.firestore {
         && validListingContent()
         && isActiveCategory(request.resource.data.category)
         && request.resource.data.sellerId == request.auth.uid
-        && request.resource.data.status == 'active'
+        && request.resource.data.status in ['active', 'draft']
         && request.resource.data.publishedAt == request.time
         && request.resource.data.updatedAt == request.time;
 
       allow update: if hasActiveAccount()
         && resource.data.sellerId == request.auth.uid
         && request.resource.data.sellerId == resource.data.sellerId
-        && request.resource.data.publishedAt == resource.data.publishedAt
+        && (
+          request.resource.data.publishedAt == resource.data.publishedAt
+          // A draft that goes online takes the publication date of today.
+          || (resource.data.status == 'draft'
+            && request.resource.data.status == 'active'
+            && request.resource.data.publishedAt == request.time)
+        )
         && validListingContent()
         && (
           request.resource.data.category == resource.data.category

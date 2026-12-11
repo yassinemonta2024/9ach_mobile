@@ -118,6 +118,13 @@ class _ProfilePageState extends State<ProfilePage> {
     required List<ProfileReview> reviews,
     required bool reviewsLoading,
   }) {
+    // The rating shown is the one computed from the reviews themselves, so the
+    // header, the "Avis" tab and the listing pages always agree.
+    if (reviews.isNotEmpty) {
+      final average =
+          reviews.fold<double>(0, (sum, r) => sum + r.rating) / reviews.length;
+      user = user.copyWith(rating: average, reviewCount: reviews.length);
+    }
     return ProfileView(
       data: ProfileViewData(
         user: user,

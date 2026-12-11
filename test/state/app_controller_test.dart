@@ -3,6 +3,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 
 import '../support/test_data.dart';
 
+import 'package:nineach/data/profile.dart' show sellerRatingsFrom;
 import 'package:nineach/models/models.dart';
 import 'package:nineach/state/app_controller.dart';
 
@@ -85,6 +86,18 @@ void main() {
       expect(app.notifications, isEmpty);
     });
 
+    test('a favourite whose price dropped raises a notification', () {
+      final app = AppController()..listings.addAll(TestData.listings);
+      expect(app.notifications, isEmpty);
+
+      app.favorites.add('calc'); // 45 -> 38 DT
+      app.favorites.add('laptop'); // no price drop
+      final drops = app.notifications;
+      expect(drops.map((n) => n.kind), [NotificationKind.priceDrop]);
+      expect(drops.single.listingId, 'calc');
+      expect(drops.single.body, contains('45 à 38 DT'));
+    });
+
     test('"Tout lire" clears the badge', () {
       final app = AppController()
         ..receivedOffers = [offer(status: 'pending', received: true)];
@@ -95,21 +108,109 @@ void main() {
     });
   });
 
+  group('Seller ratings from reviews', () {
+    ProfileReview review(String seller, int rating) => ProfileReview(
+      id: '$seller-$rating-${DateTime.now().microsecondsSinceEpoch}',
+      authorName: 'Lina',
+      rating: rating,
+      comment: 'Top',
+      sellerId: seller,
+    );
+
+    test('average and count per seller, invalid ratings ignored', () {
+      final ratings = sellerRatingsFrom([
+        review('hana', 5),
+        review('hana', 4),
+        review('adem', 3),
+        review('adem', 0),
+      ]);
+      expect(ratings['hana']!.average, 4.5);
+      expect(ratings['hana']!.count, 2);
+      expect(ratings['adem']!.count, 1);
+      expect(ratings['nobody'], isNull);
+    });
+
+    test('enrichSeller applies the computed rating, photo and institution', () {
+      const seller = UserProfile(
+        id: 'x',
+        name: 'Sami',
+        initials: 'S',
+        school: '',
+        field: 'Droit',
+        location: 'Sfax',
+      );
+      final app = AppController()
+        ..sellerRatings = {'x': const SellerRating(average: 4.2, count: 5)}
+        ..publicProfiles = {
+          'x': {
+            'school': 'Université de Sfax',
+            'photoUrl': 'https://res.cloudinary.com/a.jpg',
+            'phone': '+216 22 123 456',
+          },
+        };
+      final enriched = app.enrichSeller(seller);
+      expect(enriched.rating, 4.2);
+      expect(enriched.reviewCount, 5);
+      expect(enriched.school, 'Université de Sfax');
+      expect(enriched.photoUrl, 'https://res.cloudinary.com/a.jpg');
+      expect(enriched.phone, '+216 22 123 456');
+    });
+  });
+
+  group('Listing gallery and price history', () {
+    test('imageUrls and previousPriceTnd survive fromJson / toJson', () {
+      final listing = Listing.fromJson({
+        'id': 'l1',
+        'title': 'Vélo',
+        'priceTnd': 120,
+        'previousPriceTnd': 150,
+        'category': 'Mobilité',
+        'condition': 'good',
+        'imageUrl': 'https://res.cloudinary.com/1.jpg',
+        'imageUrls': [
+          'https://res.cloudinary.com/1.jpg',
+          'https://res.cloudinary.com/2.jpg',
+        ],
+        'sellerId': 's',
+        'sellerName': 'Sami',
+        'status': 'active',
+      });
+      expect(listing.images, hasLength(2));
+      expect(listing.images.first, 'https://res.cloudinary.com/1.jpg');
+      expect(listing.previousPrice, 150);
+      expect(listing.hasPriceDrop, isTrue);
+      expect(listing.toJson()['imageUrls'], listing.images);
+    });
+
+    test('a higher previous price is the only one that counts as a drop', () {
+      final listing = Listing.fromJson({
+        'id': 'l2',
+        'title': 'Livre',
+        'priceTnd': 30,
+        'previousPriceTnd': 20,
+        'imageUrl': 'https://res.cloudinary.com/1.jpg',
+        'sellerId': 's',
+      });
+      expect(listing.previousPrice, isNull);
+      expect(listing.images, ['https://res.cloudinary.com/1.jpg']);
+    });
+  });
+
   group('AppController settings', () {
     setUp(() => SharedPreferences.setMockInitialValues({}));
 
-    test('campus and searches survive a restart', () async {
+    test('institution filter and searches survive a restart', () async {
       final first = AppController();
       await first.loadSettings();
       first
-        ..setCampus('Sousse')
+        ..setInstitutionFilter('Université de Sousse')
         ..saveSearch('livre')
         ..toggleSavedSearch('vélo');
       await Future<void>.delayed(Duration.zero);
 
       final restarted = AppController();
       await restarted.loadSettings();
-      expect(restarted.campus, 'Sousse');
+      expect(restarted.institutionFilter, 'Université de Sousse');
       expect(restarted.recentSearches, ['livre']);
       expect(restarted.savedSearches, {'vélo'});
     });

@@ -11,6 +11,8 @@ void showActionFeedback(
   BuildContext context, {
   required String message,
   required ActionFeedbackTone tone,
+  String? actionLabel,
+  VoidCallback? onAction,
 }) {
   final (Color background, IconData icon, String label) = switch (tone) {
     ActionFeedbackTone.success => (
@@ -36,6 +38,13 @@ void showActionFeedback(
     ..showSnackBar(
       SnackBar(
         backgroundColor: background,
+        action: actionLabel == null || onAction == null
+            ? null
+            : SnackBarAction(
+                label: actionLabel,
+                textColor: AppColors.accentSoft,
+                onPressed: onAction,
+              ),
         content: Semantics(
           liveRegion: true,
           label: label,

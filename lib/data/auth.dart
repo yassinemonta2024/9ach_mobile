@@ -112,17 +112,17 @@ Future<Map<String, dynamic>> fetchMyProfile() async {
 }
 
 /// Saves my profile everywhere it is shown, in one batch:
-/// - `users/{uid}` (private) and `publicProfiles/{uid}` (public);
-/// - my listings, which keep a copy of my name, field and location.
-Future<void> updateMyProfile({
-  required String displayName,
-  required String school,
-  required String field,
-  required String location,
-}) async {
+/// - `users/{uid}` (private) and `publicProfiles/{uid}` (public, which also
+///   holds the optional study level and bio);
+/// - my listings, which keep a copy of my name, field, institution and
+///   location (the institution feeds the home filter).
+Future<void> updateMyProfile(PublicProfileInput profile) async {
   final user = FirebaseAuth.instance.currentUser;
   if (user == null) throw const AuthException('Connecte-toi d’abord.');
-  final name = displayName.trim();
+  final error = profile.validationError;
+  if (error != null) throw AuthException(error);
+  final values = profile.toFirestore();
+  final name = values['displayName']!;
   final now = FieldValue.serverTimestamp();
   final db = nineachFirestore;
   try {
@@ -133,22 +133,20 @@ Future<void> updateMyProfile({
     final batch = db.batch()
       ..update(db.collection('users').doc(user.uid), {
         'displayName': name,
-        'school': school.trim(),
-        'field': field.trim(),
+        'school': values['school'],
+        'field': values['field'],
         'updatedAt': now,
       })
       ..update(db.collection('publicProfiles').doc(user.uid), {
-        'displayName': name,
-        'school': school.trim(),
-        'field': field.trim(),
-        'location': location.trim(),
+        ...values,
         'updatedAt': now,
       });
     for (final listing in myListings.docs) {
       batch.update(listing.reference, {
         'sellerName': name,
-        'sellerField': field.trim(),
-        'location': location.trim(),
+        'sellerField': values['field'],
+        'sellerSchool': values['school'],
+        'location': values['location'],
         'updatedAt': now,
       });
     }
@@ -204,6 +202,26 @@ Future<void> deleteAccount(String password) async {
     throw const AuthException(
       'Suppression impossible. Vérifie ta connexion puis réessaie.',
     );
+  }
+}
+
+/// Changes my password. Firebase asks for the current one first.
+Future<void> changePassword({
+  required String currentPassword,
+  required String newPassword,
+}) async {
+  final user = FirebaseAuth.instance.currentUser;
+  final email = user?.email;
+  if (user == null || email == null) {
+    throw const AuthException('Connecte-toi pour changer ton mot de passe.');
+  }
+  try {
+    await user.reauthenticateWithCredential(
+      EmailAuthProvider.credential(email: email, password: currentPassword),
+    );
+    await user.updatePassword(newPassword);
+  } on FirebaseAuthException catch (error) {
+    throw AuthException(authErrorMessageForCode(error.code));
   }
 }
 

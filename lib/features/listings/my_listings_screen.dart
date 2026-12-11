@@ -56,27 +56,75 @@ class _ListingsPage extends StatelessWidget {
   final bool loading;
   final String? error;
 
+  /// The three tabs of the spec: online (available or reserved), sold,
+  /// drafts.
+  static const _tabs = [
+    ('Actives', {ListingStatus.active, ListingStatus.reserved}, 'active'),
+    ('Vendues', {ListingStatus.sold}, 'vendue'),
+    ('Brouillons', {ListingStatus.draft}, 'en brouillon'),
+  ];
+
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Mes annonces')),
-    body: loading
-        ? const Center(child: CircularProgressIndicator())
-        : error != null
-        ? Center(
-            child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: Text(error!, textAlign: TextAlign.center),
+  Widget build(BuildContext context) => DefaultTabController(
+    length: _tabs.length,
+    child: Scaffold(
+      appBar: AppBar(
+        title: const Text('Mes annonces'),
+        bottom: loading || error != null
+            ? null
+            : TabBar(
+                tabs: [
+                  for (final (label, statuses, _) in _tabs)
+                    Tab(
+                      text:
+                          '$label (${listings.where((l) => statuses.contains(l.status)).length})',
+                    ),
+                ],
+              ),
+      ),
+      body: loading
+          ? const Center(child: CircularProgressIndicator())
+          : error != null
+          ? Center(
+              child: Padding(
+                padding: const EdgeInsets.all(24),
+                child: Text(error!, textAlign: TextAlign.center),
+              ),
+            )
+          : TabBarView(
+              children: [
+                for (final (_, statuses, adjective) in _tabs)
+                  _StatusList(
+                    listings: listings
+                        .where((l) => statuses.contains(l.status))
+                        .toList(),
+                    emptyText: 'Aucune annonce $adjective pour le moment.',
+                  ),
+              ],
             ),
-          )
-        : listings.isEmpty
-        ? const Center(child: Text('Aucune annonce publiée pour le moment.'))
-        : ListView.separated(
-            padding: const EdgeInsets.fromLTRB(20, 12, 20, 112),
-            itemCount: listings.length,
-            separatorBuilder: (_, _) => const SizedBox(height: 12),
-            itemBuilder: (_, index) => _ListingTile(listing: listings[index]),
-          ),
+    ),
   );
+}
+
+class _StatusList extends StatelessWidget {
+  const _StatusList({required this.listings, required this.emptyText});
+  final List<Listing> listings;
+  final String emptyText;
+
+  @override
+  Widget build(BuildContext context) => listings.isEmpty
+      ? Center(
+          child: Padding(
+            padding: const EdgeInsets.all(24),
+            child: Text(emptyText, textAlign: TextAlign.center),
+          ),
+        )
+      : ListView.separated(
+          padding: const EdgeInsets.fromLTRB(20, 12, 20, 112),
+          itemCount: listings.length,
+          separatorBuilder: (_, _) => const SizedBox(height: 12),
+          itemBuilder: (_, index) => _ListingTile(listing: listings[index]),
+        );
 }
 
 class _ListingTile extends StatelessWidget {
@@ -118,6 +166,11 @@ class _ListingTile extends StatelessWidget {
         tooltip: 'Gérer l’annonce',
         onSelected: (action) => _handleAction(context, action),
         itemBuilder: (context) => [
+          if (listing.status == ListingStatus.draft)
+            const PopupMenuItem(
+              value: _ListingAction.publish,
+              child: Text('Publier maintenant'),
+            ),
           const PopupMenuItem(
             value: _ListingAction.edit,
             child: Text('Modifier'),
@@ -156,6 +209,26 @@ class _ListingTile extends StatelessWidget {
           context,
           message: 'Annonce mise à jour.',
           tone: ActionFeedbackTone.success,
+        );
+      }
+      return;
+    }
+    if (action == _ListingAction.publish) {
+      try {
+        await publishDraft(listing.id);
+        if (!context.mounted) return;
+        showActionFeedback(
+          context,
+          message: 'Ton annonce est maintenant en ligne.',
+          tone: ActionFeedbackTone.success,
+        );
+      } on Object catch (error) {
+        debugPrint('Publish draft failed: $error');
+        if (!context.mounted) return;
+        showActionFeedback(
+          context,
+          message: 'Publication impossible. Réessaie dans un instant.',
+          tone: ActionFeedbackTone.error,
         );
       }
       return;
@@ -206,4 +279,4 @@ class _ListingTile extends StatelessWidget {
   }
 }
 
-enum _ListingAction { edit, sold, delete }
+enum _ListingAction { publish, edit, sold, delete }

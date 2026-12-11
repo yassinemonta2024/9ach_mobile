@@ -43,14 +43,21 @@ Stream<Listing?> watchListing(String listingId) {
   );
 }
 
+/// Publishes a listing, or keeps it as a draft when [asDraft] is true.
+/// [imageUrls] holds 1 to 5 photos; the first one is the cover.
 Future<void> createListing({
   required String title,
   required String description,
   required double priceTnd,
   required String category,
   required ListingCondition condition,
-  required String imageUrl,
+  required List<String> imageUrls,
+  String location = '',
+  bool asDraft = false,
 }) async {
+  if (imageUrls.isEmpty || imageUrls.length > Listing.maxListingPhotos) {
+    throw const AuthException('Ajoute entre 1 et 5 photos.');
+  }
   final user = FirebaseAuth.instance.currentUser;
   if (user == null) {
     throw const AuthException('Connecte-toi pour publier une annonce.');
@@ -68,25 +75,36 @@ Future<void> createListing({
     );
   }
 
-  final location = fromProfile('location');
+  // The meeting place typed in the form, or the profile's location.
+  final place = location.trim().isNotEmpty
+      ? location.trim()
+      : fromProfile('location');
+  if (place.length > 120) {
+    throw const AuthException('Localisation : 120 caractères maximum.');
+  }
+  // Optional: older profiles may have none; the listing is then only shown
+  // under "Tous les établissements".
+  final school = profile?['school'];
 
   // Chapitre 5 §4/§6: build the Dart model, then save its toJson() map.
   final listing = Listing(
     id: '',
     title: title,
     description: description,
-    image: imageUrl,
+    image: imageUrls.first,
+    images: imageUrls,
+    status: asDraft ? ListingStatus.draft : ListingStatus.active,
     price: priceTnd,
     category: category,
     condition: condition,
-    location: location,
+    location: place,
     seller: UserProfile(
       id: user.uid,
       name: displayNameOf(user),
       initials: '',
-      school: '',
+      school: school is String ? school.trim() : '',
       field: fromProfile('field'),
-      location: location,
+      location: place,
     ),
   );
   await nineachFirestore.collection('listings').add({
@@ -96,17 +114,25 @@ Future<void> createListing({
   });
 }
 
+/// Saves the seller's changes. When the price goes down, the old price is
+/// kept in `previousPriceTnd`: the card shows « Prix baissé » and buyers who
+/// saved the listing get a notification. A price going back up clears it.
 Future<void> updateListing({
   required String listingId,
   required String title,
   required String description,
   required double priceTnd,
+  required double currentPriceTnd,
   required String category,
   required ListingCondition condition,
-  required String imageUrl,
+  required List<String> imageUrls,
+  String location = '',
 }) async {
   if (FirebaseAuth.instance.currentUser == null) {
     throw const AuthException('Connecte-toi pour modifier une annonce.');
+  }
+  if (location.trim().length > 120) {
+    throw const AuthException('Localisation : 120 caractères maximum.');
   }
   if (title.trim().isEmpty ||
       description.trim().isEmpty ||
@@ -114,13 +140,32 @@ Future<void> updateListing({
       priceTnd > 100000) {
     throw const AuthException('Vérifie le titre, la description et le prix.');
   }
+  if (imageUrls.isEmpty || imageUrls.length > Listing.maxListingPhotos) {
+    throw const AuthException('Garde entre 1 et 5 photos.');
+  }
   await nineachFirestore.collection('listings').doc(listingId).update({
     'title': title.trim(),
     'description': description.trim(),
     'priceTnd': priceTnd,
     'category': category,
     'condition': conditionToJson(condition),
-    'imageUrl': imageUrl,
+    'imageUrl': imageUrls.first,
+    'imageUrls': imageUrls,
+    if (location.trim().isNotEmpty) 'location': location.trim(),
+    if (priceTnd < currentPriceTnd) 'previousPriceTnd': currentPriceTnd,
+    if (priceTnd > currentPriceTnd) 'previousPriceTnd': FieldValue.delete(),
+    'updatedAt': FieldValue.serverTimestamp(),
+  });
+}
+
+/// Puts a draft online, dated today so it appears first in the feed.
+Future<void> publishDraft(String listingId) async {
+  if (FirebaseAuth.instance.currentUser == null) {
+    throw const AuthException('Connecte-toi pour publier une annonce.');
+  }
+  await nineachFirestore.collection('listings').doc(listingId).update({
+    'status': 'active',
+    'publishedAt': FieldValue.serverTimestamp(),
     'updatedAt': FieldValue.serverTimestamp(),
   });
 }

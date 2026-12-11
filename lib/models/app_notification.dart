@@ -1,6 +1,12 @@
 import 'package:nineach/models/chat.dart';
 
-enum NotificationKind { offerReceived, offerAnswered, message }
+enum NotificationKind {
+  offerReceived,
+  offerAnswered,
+  message,
+  priceDrop,
+  reviewReceived,
+}
 
 /// One line of the notifications screen. Built by AppController from the
 /// live offers and conversations (nothing extra is stored in Firestore).

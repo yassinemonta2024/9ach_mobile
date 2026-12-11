@@ -22,10 +22,26 @@ class Listing {
     this.previousPrice,
     this.isNegotiable = true,
     this.publishedAt,
+    this.updatedAt,
     this.brand,
     this.specifications = const {},
-  });
+    List<String> images = const [],
+  })
+    // A private field cannot be a named initializing formal.
+    // ignore: prefer_initializing_formals
+    : _images = images;
+
+  /// Most listings have one photo; up to [maxListingPhotos] are allowed.
+  static const maxListingPhotos = 5;
+
   final String id, title, category, location, image, description;
+  final List<String> _images;
+
+  /// Every photo, cover first ([image] is always the first one).
+  List<String> get images => _images.isEmpty
+      ? [if (image.isNotEmpty) image]
+      : [image, ..._images.where((url) => url != image)];
+  final DateTime? updatedAt;
   final double price;
   final ListingCondition condition;
   final ListingStatus status;
@@ -48,19 +64,34 @@ class Listing {
   factory Listing.fromJson(Map<String, dynamic> json) {
     final sellerName = _text(json['sellerName'], fallback: 'Membre 9ach');
     final location = _text(json['location'], fallback: 'Campus');
+    final cover = _text(json['imageUrl']);
+    final gallery = json['imageUrls'] is List
+        ? (json['imageUrls'] as List)
+              .whereType<String>()
+              .map((url) => url.trim())
+              .where((url) => url.isNotEmpty)
+              .toList()
+        : <String>[];
+    final previous = _number(json['previousPriceTnd']);
+    final price = _number(json['priceTnd']);
     return Listing(
       id: _text(json['id']),
       title: _text(json['title'], fallback: 'Article sans titre'),
-      price: _number(json['priceTnd']),
+      price: price,
+      previousPrice: previous > price ? previous : null,
       category: _text(json['category'], fallback: 'Autres'),
       condition: conditionFromJson(json['condition']),
       location: location,
-      image: _text(json['imageUrl']),
+      image: cover.isNotEmpty ? cover : (gallery.isEmpty ? '' : gallery.first),
+      images: gallery,
+      updatedAt: _date(json['updatedAt']),
       seller: UserProfile(
         id: _text(json['sellerId'], fallback: 'seller-inconnu'),
         name: sellerName,
         initials: initialsFor(sellerName),
-        school: '', // not stored on the listing; see publicProfiles
+        // Copy of the seller's institution; '' on listings published
+        // before it was stored (publicProfiles stays the full source).
+        school: _text(json['sellerSchool']),
         field: _text(json['sellerField']),
         location: location,
       ),
@@ -70,18 +101,43 @@ class Listing {
     );
   }
 
+  /// Same listing with another seller snapshot (e.g. enriched with the live
+  /// public profile: institution, photo, computed rating).
+  Listing copyWith({UserProfile? seller}) => Listing(
+    id: id,
+    title: title,
+    price: price,
+    category: category,
+    condition: condition,
+    location: location,
+    image: image,
+    seller: seller ?? this.seller,
+    description: description,
+    status: status,
+    isPopular: isPopular,
+    previousPrice: previousPrice,
+    isNegotiable: isNegotiable,
+    publishedAt: publishedAt,
+    updatedAt: updatedAt,
+    brand: brand,
+    specifications: specifications,
+    images: _images,
+  );
+
   /// Chapitre 5 §6 — the opposite of fromJson: the fields saved in the
   /// `listings` collection (dates are added by the repository).
   Map<String, dynamic> toJson() => {
     'title': title.trim(),
     'description': description.trim(),
     'imageUrl': image,
+    if (images.length > 1) 'imageUrls': images,
     'priceTnd': price,
     'category': category,
     'condition': conditionToJson(condition),
     'sellerId': seller.id,
     'sellerName': seller.name,
     'sellerField': seller.field,
+    if (seller.school.trim().isNotEmpty) 'sellerSchool': seller.school.trim(),
     'location': location,
     'status': status.name,
   };

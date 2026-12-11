@@ -9,16 +9,19 @@ import 'package:nineach/data/favorites.dart';
 import 'package:nineach/data/listings.dart';
 import 'package:nineach/data/moderation.dart';
 import 'package:nineach/data/offers.dart';
+import 'package:nineach/data/profile.dart';
 import 'package:nineach/models/models.dart';
 
 /// Data shared by several screens (Chapitre 4 §7 – Provider).
 ///
-/// - settings saved on the phone (campus, searches…);
+/// - settings saved on the phone (institution filter, searches…);
 /// - live Firestore data: listings, favorites, my conversations, my offers.
 class AppController extends ChangeNotifier {
   // ---------- Settings (saved on the phone with shared_preferences) ----------
   bool onboardingDone = false;
-  String campus = 'El Manar';
+
+  /// Exact institution name the home feed is limited to; '' shows all.
+  String institutionFilter = '';
   final List<String> recentSearches = [];
   final Set<String> savedSearches = {};
   DateTime notificationsSeenAt = DateTime(0);
@@ -31,7 +34,9 @@ class AppController extends ChangeNotifier {
     try {
       final prefs = await SharedPreferences.getInstance();
       onboardingDone = prefs.getBool('onboardingDone') ?? false;
-      campus = prefs.getString('campus') ?? campus;
+      inAppAlerts = prefs.getBool('inAppAlerts') ?? true;
+      // The former 'campus' key held place names, not institutions: ignored.
+      institutionFilter = prefs.getString('institutionFilter') ?? '';
       recentSearches.addAll(prefs.getStringList('recentSearches') ?? []);
       savedSearches.addAll(prefs.getStringList('savedSearches') ?? []);
       notificationsSeenAt = DateTime.fromMillisecondsSinceEpoch(
@@ -47,7 +52,8 @@ class AppController extends ChangeNotifier {
     try {
       final prefs = await SharedPreferences.getInstance();
       await prefs.setBool('onboardingDone', onboardingDone);
-      await prefs.setString('campus', campus);
+      await prefs.setBool('inAppAlerts', inAppAlerts);
+      await prefs.setString('institutionFilter', institutionFilter);
       await prefs.setStringList('recentSearches', recentSearches);
       await prefs.setStringList('savedSearches', savedSearches.toList());
       await prefs.setInt(
@@ -59,14 +65,24 @@ class AppController extends ChangeNotifier {
     }
   }
 
+  /// « Paramètres › Notifications » : show a banner when something new
+  /// arrives while the app is open. The notification list is always kept.
+  bool inAppAlerts = true;
+
+  void setInAppAlerts(bool value) {
+    inAppAlerts = value;
+    notifyListeners();
+    _save();
+  }
+
   void finishOnboarding() {
     onboardingDone = true;
     notifyListeners();
     _save();
   }
 
-  void setCampus(String value) {
-    campus = value;
+  void setInstitutionFilter(String value) {
+    institutionFilter = value.trim();
     notifyListeners();
     _save();
   }
@@ -90,10 +106,83 @@ class AppController extends ChangeNotifier {
   }
 
   // ---------- Listings ----------
-  /// Active listings, filled live from Firestore by startFirestoreStreams().
+  /// Active listings, filled live from Firestore by startFirestoreStreams(),
+  /// each enriched with its seller's live public profile and rating.
   final List<Listing> listings = [];
+  List<Listing> _rawListings = [];
   bool catalogLoading = false;
   String? catalogError;
+
+  // ---------- Community data (public profiles, reviews) ----------
+  Map<String, Map<String, dynamic>> publicProfiles = {};
+  Map<String, SellerRating> sellerRatings = {};
+  List<ProfileReview> recentReviews = [];
+
+  SellerRating ratingFor(String sellerId) =>
+      sellerRatings[sellerId] ?? SellerRating.none;
+
+  /// A seller snapshot completed with the public profile (institution and
+  /// photo for listings published before they were stored) and the rating
+  /// computed from the reviews.
+  UserProfile enrichSeller(UserProfile seller) {
+    final profile = publicProfiles[seller.id];
+    String text(String key) {
+      final value = profile?[key];
+      return value is String ? value.trim() : '';
+    }
+
+    final rating = sellerRatings[seller.id];
+    return seller.copyWith(
+      school: seller.school.isNotEmpty ? seller.school : text('school'),
+      photoUrl: text('photoUrl'),
+      phone: text('phone'),
+      rating: rating?.average ?? seller.rating,
+      reviewCount: rating?.count ?? seller.reviewCount,
+    );
+  }
+
+  void _rebuildListings() {
+    listings
+      ..clear()
+      ..addAll(
+        _rawListings.map((l) => l.copyWith(seller: enrichSeller(l.seller))),
+      );
+  }
+
+  /// Pull-to-refresh: listens to the catalogue again and waits for the first
+  /// fresh answer from Firestore.
+  Future<void> refreshCatalog() async {
+    final previous = _catalogSubscription;
+    if (previous == null) return;
+    await previous.cancel();
+    _subscriptions.remove(previous);
+    final done = Completer<void>();
+    _catalogSubscription = _listenToCatalog(done);
+    _subscriptions.add(_catalogSubscription!);
+    await done.future.timeout(const Duration(seconds: 15), onTimeout: () {});
+  }
+
+  StreamSubscription<List<Listing>>? _catalogSubscription;
+
+  StreamSubscription<List<Listing>> _listenToCatalog([Completer<void>? done]) {
+    // Reserved and sold listings leave the feed as soon as they change.
+    return watchActiveListings().listen(
+      (remote) {
+        _rawListings = remote;
+        _rebuildListings();
+        catalogLoading = false;
+        catalogError = null;
+        if (done != null && !done.isCompleted) done.complete();
+        notifyListeners();
+      },
+      onError: (_) {
+        catalogLoading = false;
+        catalogError = 'Impossible de charger les annonces. Réessaie.';
+        if (done != null && !done.isCompleted) done.complete();
+        notifyListeners();
+      },
+    );
+  }
 
   Listing? listingById(String id) {
     for (final listing in listings) {
@@ -182,6 +271,36 @@ class AppController extends ChangeNotifier {
             listingId: thread.listing.id,
             thread: thread,
           ),
+      // A favourite whose seller lowered the price.
+      for (final listing in listings)
+        if (favorites.contains(listing.id) &&
+            listing.hasPriceDrop &&
+            listing.seller.id != currentUserId)
+          AppNotification(
+            id: 'price-${listing.id}-${listing.price}',
+            kind: NotificationKind.priceDrop,
+            title: 'Baisse de prix sur un favori',
+            body:
+                '« ${listing.title} » passe de '
+                '${listing.previousPrice!.toStringAsFixed(0)} à '
+                '${listing.price.toStringAsFixed(0)} DT.',
+            createdAt:
+                listing.updatedAt ?? listing.publishedAt ?? DateTime(2000),
+            listingId: listing.id,
+          ),
+      // A buyer reviewed me.
+      for (final review in recentReviews)
+        if (currentUserId.isNotEmpty &&
+            review.sellerId == currentUserId &&
+            review.createdAt != null)
+          AppNotification(
+            id: 'review-${review.id}',
+            kind: NotificationKind.reviewReceived,
+            title: 'Nouvel avis ${'★' * review.rating}',
+            body: '${review.authorName} : « ${review.comment} »',
+            createdAt: review.createdAt!,
+            listingId: review.listingId,
+          ),
     ];
     list.sort((a, b) => b.createdAt.compareTo(a.createdAt));
     return list;
@@ -211,23 +330,20 @@ class AppController extends ChangeNotifier {
     catalogLoading = true;
     catalogError = null;
 
+    _catalogSubscription = _listenToCatalog();
     _subscriptions.addAll([
-      // Reserved and sold listings leave the feed as soon as they change.
-      watchActiveListings().listen(
-        (remote) {
-          listings
-            ..clear()
-            ..addAll(remote);
-          catalogLoading = false;
-          catalogError = null;
-          notifyListeners();
-        },
-        onError: (_) {
-          catalogLoading = false;
-          catalogError = 'Impossible de charger les annonces. Réessaie.';
-          notifyListeners();
-        },
-      ),
+      _catalogSubscription!,
+      watchAllPublicProfiles().listen((profiles) {
+        publicProfiles = profiles;
+        _rebuildListings();
+        notifyListeners();
+      }, onError: (_) {}),
+      watchRecentReviews().listen((reviews) {
+        recentReviews = reviews;
+        sellerRatings = sellerRatingsFrom(reviews);
+        _rebuildListings();
+        notifyListeners();
+      }, onError: (_) {}),
       watchFavoriteIds(userId).listen((ids) {
         favorites
           ..clear()
@@ -262,7 +378,11 @@ class AppController extends ChangeNotifier {
       subscription.cancel();
     }
     _subscriptions.clear();
+    _catalogSubscription = null;
     _streamsUserId = null;
+    publicProfiles = {};
+    sellerRatings = {};
+    recentReviews = [];
     threads = [];
     threadsLoaded = false;
     accessLoaded = false;

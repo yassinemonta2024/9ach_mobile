@@ -17,6 +17,9 @@ const _frenchMonths = [
 String shortDate(DateTime date) =>
     '${date.day} ${_frenchMonths[date.month - 1]}';
 
+/// "12 nov. 2026" style: "12 nov 2026".
+String fullDate(DateTime date) => '${shortDate(date)} ${date.year}';
+
 String _two(int value) => value.toString().padLeft(2, '0');
 
 /// "14:05"

@@ -263,21 +263,34 @@ class _ProfileAvatar extends StatelessWidget {
       width: size,
       height: size,
       alignment: Alignment.center,
+      clipBehavior: Clip.antiAlias,
       decoration: BoxDecoration(
         color: AppColors.accentSoft,
         shape: BoxShape.circle,
         border: Border.all(color: Colors.white, width: 4),
         boxShadow: ProfileStyle.avatarShadow,
       ),
-      child: Text(
-        user.initials,
-        style: TextStyle(
-          color: AppColors.deep,
-          fontWeight: FontWeight.w800,
-          letterSpacing: -0.5,
-          fontSize: size * .32,
-        ),
-      ),
+      child: user.photoUrl.isEmpty
+          ? _initials()
+          : ClipOval(
+              child: Image.network(
+                user.photoUrl,
+                width: size,
+                height: size,
+                fit: BoxFit.cover,
+                errorBuilder: (_, _, _) => _initials(),
+              ),
+            ),
+    ),
+  );
+
+  Widget _initials() => Text(
+    user.initials,
+    style: TextStyle(
+      color: AppColors.deep,
+      fontWeight: FontWeight.w800,
+      letterSpacing: -0.5,
+      fontSize: size * .32,
     ),
   );
 }

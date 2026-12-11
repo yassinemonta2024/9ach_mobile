@@ -10,6 +10,7 @@ import 'package:nineach/features/profile/widgets/profile_header.dart';
 import 'package:nineach/features/profile/widgets/profile_listings.dart';
 import 'package:nineach/features/profile/widgets/profile_components.dart';
 import 'package:nineach/models/models.dart';
+import 'package:nineach/shared/widgets/action_feedback.dart';
 
 /// Everything the profile layout needs, already loaded by [ProfilePage].
 class ProfileViewData {
@@ -299,6 +300,8 @@ class _ProfileViewState extends State<ProfileView>
         ProfileInfoRow(Icons.menu_book_outlined, 'Étudie en ${user.field}'),
       if (user.school.isNotEmpty)
         ProfileInfoRow(Icons.school_outlined, user.school),
+      if (data.details.studyLevel != null)
+        ProfileInfoRow(Icons.stairs_outlined, data.details.studyLevel!),
       if (user.location.isNotEmpty)
         ProfileInfoRow(Icons.place_outlined, 'Habite à ${user.location}'),
       if (data.details.memberSince != null)
@@ -581,6 +584,16 @@ class _ProfileViewState extends State<ProfileView>
 
   // -------------------------------------------------------------- À propos
 
+  Future<void> _copyPhone(String phone) async {
+    await Clipboard.setData(ClipboardData(text: phone));
+    if (!mounted) return;
+    showActionFeedback(
+      context,
+      message: 'Numéro copié.',
+      tone: ActionFeedbackTone.success,
+    );
+  }
+
   Widget _aboutTab() {
     final user = data.user;
     final bio = data.details.bio;
@@ -608,12 +621,27 @@ class _ProfileViewState extends State<ProfileView>
                 user.school,
                 label: 'Établissement',
               ),
+            if (data.details.studyLevel != null)
+              ProfileInfoRow(
+                Icons.stairs_outlined,
+                data.details.studyLevel!,
+                label: 'Niveau',
+              ),
           ],
         ),
         const SizedBox(height: 12),
         ProfileInfoCard(
-          title: 'Campus et localisation',
+          title: 'Contact et localisation',
           rows: [
+            if (user.phone.isNotEmpty)
+              ProfileInfoRow(
+                Icons.phone_outlined,
+                user.phone,
+                label: 'Téléphone',
+                actionIcon: Icons.copy_rounded,
+                actionTooltip: 'Copier le numéro',
+                onAction: () => _copyPhone(user.phone),
+              ),
             ProfileInfoRow(
               Icons.place_outlined,
               user.location.isEmpty ? 'Non renseignée' : user.location,

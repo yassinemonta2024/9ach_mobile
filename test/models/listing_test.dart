@@ -47,5 +47,21 @@ void main() {
     expect(copy.title, original.title);
     expect(copy.price, original.price);
     expect(copy.seller.id, 'u1');
+    // Older listings have no institution: it stays out of the JSON.
+    expect(json.containsKey('sellerSchool'), isFalse);
+    expect(copy.seller.school, '');
+  });
+
+  test('the seller institution round-trips through sellerSchool', () {
+    final listing = Listing.fromJson({
+      'id': 'l2',
+      'title': 'Vélo',
+      'priceTnd': 120,
+      'sellerId': 'u2',
+      'sellerName': 'Adem Trabelsi',
+      'sellerSchool': ' Université de Sousse ',
+    });
+    expect(listing.seller.school, 'Université de Sousse');
+    expect(listing.toJson()['sellerSchool'], 'Université de Sousse');
   });
 }

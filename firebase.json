@@ -1,10 +1,1 @@
-{
-  "$schema": "https://raw.githubusercontent.com/firebase/firebase-tools/master/schema/firebase-config.json",
-  "firestore": [
-    {
-      "database": "nineeach26",
-      "rules": "firestore.rules",
-      "indexes": "firestore.indexes.json"
-    }
-  ]
-}
+{"$schema":"https://raw.githubusercontent.com/firebase/firebase-tools/master/schema/firebase-config.json","firestore":[{"database":"nineeach26","rules":"firestore.rules","indexes":"firestore.indexes.json"}],"flutter":{"platforms":{"android":{"buildConfigurations":{".":{"projectId":"nineach-dev","appId":"1:976329946267:android:77ff8b00a8672af33f823e","fileOutput":"android/app/google-services.json"}}},"dart":{"lib/firebase_options.dart":{"projectId":"nineach-dev","configurations":{"android":"1:976329946267:android:77ff8b00a8672af33f823e","web":"1:976329946267:web:1b3d49519134a9153f823e"}}}}}}

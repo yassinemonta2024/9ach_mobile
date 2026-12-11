@@ -2,7 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:provider/provider.dart';
 
+import 'package:nineach/core/navigation/app_navigation.dart';
 import 'package:nineach/features/account/suspended_account_screen.dart';
+import 'package:nineach/features/moderation/moderation_screen.dart';
+import 'package:nineach/features/notifications/notifications_screen.dart';
+import 'package:nineach/shared/widgets/action_feedback.dart';
 import 'package:nineach/features/activity/activity_screen.dart';
 import 'package:nineach/features/home/home_screen.dart';
 import 'package:nineach/features/messages/messages_screen.dart';
@@ -73,8 +77,16 @@ class _MarketplaceShellState extends State<MarketplaceShell>
   @override
   Widget build(BuildContext context) {
     // My account status is kept live by AppController (users/{uid}).
-    final access = context.watch<AppController>().access;
+    final app = context.watch<AppController>();
+    final access = app.access;
+    // Wait for the role before choosing the member or the admin app, so an
+    // administrator never sees the member navigation flash by.
+    if (!app.accessLoaded && _firebaseUserOrNull() != null) {
+      return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    }
     if (!access.canUseMarketplace) return const SuspendedAccountScreen();
+    // Administrators get their own app and bottom bar (no buying/selling).
+    if (access.isModerator) return const AdminShell();
     return _buildMarketplace(context);
   }
 
@@ -86,8 +98,43 @@ class _MarketplaceShellState extends State<MarketplaceShell>
     }
   }
 
+  /// Ids of the notifications already known, to announce only new ones.
+  Set<String>? _knownNotifications;
+
+  /// In-app alert: when a message, offer, price drop or review arrives while
+  /// the app is open, a banner offers to open the notifications.
+  void _announceNewNotifications(AppController app) {
+    if (!app.threadsLoaded) return; // wait for the first real data
+    final current = app.notifications;
+    final ids = {for (final n in current) n.id};
+    final known = _knownNotifications;
+    _knownNotifications = ids;
+    if (known == null) return;
+    final fresh = current.where(
+      (n) =>
+          !known.contains(n.id) &&
+          n.createdAt.isAfter(
+            DateTime.now().subtract(const Duration(minutes: 5)),
+          ),
+    );
+    if (fresh.isEmpty || !app.inAppAlerts) return;
+    final first = fresh.first;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      showActionFeedback(
+        context,
+        message: '${first.title} — ${first.body}',
+        tone: ActionFeedbackTone.info,
+        actionLabel: 'Voir',
+        onAction: () => go(context, const NotificationsScreen()),
+      );
+    });
+  }
+
   Widget _buildMarketplace(BuildContext context) {
-    final unread = context.watch<AppController>().unreadMessages;
+    final app = context.watch<AppController>();
+    _announceNewNotifications(app);
+    final unread = app.unreadMessages;
     return Scaffold(
       extendBody: true,
       body: FadeTransition(

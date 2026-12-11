@@ -187,7 +187,7 @@ class _CategoriesAccessDenied extends StatelessWidget {
       child: Padding(
         padding: EdgeInsets.all(24),
         child: Text(
-          'Cette page est réservée aux modérateurs.',
+          'Cette page est réservée aux administrateurs.',
           textAlign: TextAlign.center,
         ),
       ),

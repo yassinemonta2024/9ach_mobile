@@ -125,6 +125,60 @@ Chat is no longer only local when Firebase Authentication is available.
 - `google_fonts` was added and `AppTheme` uses Plus Jakarta Sans. Core tokens
   now follow the supplied emerald brief.
 
+### Institutions, study level and bio (Dec 2026)
+
+- `lib/data/tunisian_institutions.dart` is the curated catalogue (13 public
+  universities, the ISET network, 16 public schools, 10 private
+  institutions). Its `name` strings are stored verbatim; never rename one.
+- `UniversityPickerScreen` searches that catalogue (accent-insensitive, by
+  name, acronym or city), groups Public/Privé, supports `allowAll` (Home
+  filter, returns '') and `allowCustom` (manual entry).
+- Edit profile saves a `PublicProfileInput`: optional `studyLevel` (from
+  `studyLevels`) and optional public `bio` (≤ 80 chars) in `publicProfiles`.
+- Listings carry `sellerSchool`; Home filters by **exact** match on it via
+  `AppController.institutionFilter` ('' = all). Listings published before
+  this change have no `sellerSchool` and only appear under "Tous".
+- `firestore.rules` accepts these new optional fields; they must be deployed
+  before the app writes them, or profile saves will be denied.
+- `fetchUniversities()` (REST, Chapitre 5) is kept and tested but the app no
+  longer calls it.
+
+### Specification gap closing (11 Dec 2026)
+
+- **Profile**: photo (camera/gallery → Cloudinary, `publicProfiles.photoUrl`)
+  and optional Tunisian phone (`publicProfiles.phone`, stored as
+  `+216 22 123 456`, see `normalizeTunisianPhone`). The public "À propos" tab
+  shows the phone with a copy button. `updateMyProfile` always writes both
+  fields, so the rules below must be live.
+- **Listings**: 1–5 photos (`imageUrls`, cover = `imageUrl` = first) via
+  `ListingPhotosEditor`; drafts (`status: 'draft'`, « Enregistrer en
+  brouillon », « Publier maintenant » via `publishDraft`); a lower price on
+  edit stores `previousPriceTnd`.
+- **Listing detail**: swipeable gallery with counter/dots and full-screen
+  zoom, rating computed from reviews, publication date, seller institution.
+- **Ratings ("avis")**: `AppController.sellerRatings` is computed from the
+  `reviews` collection (`sellerRatingsFrom`); `enrichSeller` applies it plus
+  the profile's institution and photo to every listing. The stored
+  `ratingAverage` fields of the seed are no longer the source.
+- **Search/filters**: keywords match title, description, category, seller and
+  brand (every word must match); suggestions; sheet with sort, price range,
+  condition and institution (`SearchFilters`, `ListingSort`).
+- **Home**: pull-to-refresh (`AppController.refreshCatalog`).
+- **Mes annonces**: tabs Actives / Vendues / Brouillons.
+- **Notifications**: price drops on favourites and new reviews join offers and
+  messages; `MarketplaceShell` shows an in-app banner with « Voir » for new
+  ones.
+- **Admin space** (`ModerationScreen`, moderators only, entry in Activité):
+  dashboard (stats, report reasons, listings per category), reports
+  (open + history, confirm dialogs, view listing/profile), every listing
+  (search, status filter, remove → `removeListingAsModerator` also resolves
+  its open reports), every account (`users` list rule, search, filters,
+  suspend/reactivate, remove all listings). Moderators and oneself cannot be
+  suspended from the UI.
+- **Rules**: `publicProfiles` accept `photoUrl`/`phone`; listings accept
+  `imageUrls` (1–5), `previousPriceTnd`, `status: 'draft'` on create and the
+  draft → active publication date; moderators may `list` `users`.
+
 ## Firestore data contract
 
 ```text
